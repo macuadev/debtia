@@ -16,6 +16,10 @@ async function userId(): Promise<string> {
   return session.id;
 }
 
+function throwIfError(error: { message: string } | null, context: string) {
+  if (error) throw new Error(`${context}: ${error.message}`);
+}
+
 function currentYearMonth(now = new Date()) {
   return { year: now.getFullYear(), month: now.getMonth() + 1 };
 }
@@ -34,19 +38,32 @@ export const supabaseStore = {
     const uid = await userId();
     const admin = createAdminClient();
     const { year, month } = ref ?? currentYearMonth();
-    const { data: m } = await admin
-      .from("months")
-      .select("*")
-      .eq("user_id", uid)
-      .eq("year", year)
-      .eq("month", month)
-      .maybeSingle();
 
-    const { data: items } = m
+    const [monthRes, monthsRes] = await Promise.all([
+      admin
+        .from("months")
+        .select("*")
+        .eq("user_id", uid)
+        .eq("year", year)
+        .eq("month", month)
+        .maybeSingle(),
+      admin
+        .from("months")
+        .select("year, month, spent, still_to_pay")
+        .eq("user_id", uid)
+        .order("year")
+        .order("month"),
+    ]);
+    throwIfError(monthRes.error, "No se pudo leer el mes");
+    throwIfError(monthsRes.error, "No se pudo leer el historial");
+    const m = monthRes.data;
+
+    const itemsRes = m
       ? await admin.from("month_items").select("*").eq("month_id", m.id)
-      : { data: [] as MonthItem[] };
+      : { data: [] as MonthItem[], error: null };
+    throwIfError(itemsRes.error, "No se pudieron leer las deudas del mes");
 
-    const list = (items || []) as MonthItem[];
+    const list = (itemsRes.data || []) as MonthItem[];
     const cardsDebt = list
       .filter((i) => i.kind === "card")
       .reduce((s, i) => s + Number(i.total_amount || 0), 0);
@@ -57,14 +74,9 @@ export const supabaseStore = {
       .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
       .slice(0, 8);
 
-    const { data: months } = await admin
-      .from("months")
-      .select("*")
-      .eq("user_id", uid)
-      .order("year")
-      .order("month");
-
-    const history = ((months || []) as Month[])
+    const history = (
+      (monthsRes.data || []) as Pick<Month, "year" | "month" | "spent" | "still_to_pay">[]
+    )
       .slice(-12)
       .map((x) => ({
         label: monthLabel(x.year, x.month),
@@ -291,13 +303,16 @@ export const supabaseStore = {
   async getPrefs(): Promise<NotificationPrefs> {
     const uid = await userId();
     const admin = createAdminClient();
-    const { data } = await admin.from("notification_prefs").select("*").eq("user_id", uid).maybeSingle();
-    if (data) return data as NotificationPrefs;
+    const existing = await admin.from("notification_prefs").select("*").eq("user_id", uid).maybeSingle();
+    throwIfError(existing.error, "No se pudieron leer las preferencias");
+    if (existing.data) return existing.data as NotificationPrefs;
     const inserted = await admin
       .from("notification_prefs")
       .insert({ user_id: uid })
       .select("*")
       .single();
+    throwIfError(inserted.error, "No se pudieron crear las preferencias");
+    if (!inserted.data) throw new Error("No se pudieron crear las preferencias");
     return inserted.data as NotificationPrefs;
   },
 

@@ -1,24 +1,24 @@
 import { StatCard } from "@/components/StatCard";
-import { SpendChart } from "@/components/SpendChart";
+import { SpendChartLazy } from "@/components/SpendChartLazy";
+import { getSessionUser } from "@/lib/auth/session";
 import { getStore } from "@/lib/store";
 import { BankIcon } from "@/lib/bank-icons";
 import { daysUntilDue, formatDate, formatDaysLeft, formatGs, monthLabel } from "@/lib/money";
 import Link from "next/link";
-import { connection } from "next/server";
 
 export default async function DashboardPage() {
-  await connection();
-  const summary = await getStore().getDashboard();
+  const [summary, user] = await Promise.all([getStore().getDashboard(), getSessionUser()]);
   const label = summary.month
     ? monthLabel(summary.month.year, summary.month.month)
     : "Mes actual";
+  const greeting = user?.displayName ? `Hola, ${user.displayName}` : "Debtia";
 
   return (
     <div className="space-y-8">
       <section className="space-y-2">
         <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Resumen</p>
         <h1 className="font-[family-name:var(--font-display)] text-4xl text-[var(--ink)] sm:text-5xl">
-          Debtia
+          {greeting}
         </h1>
         <p className="max-w-2xl text-[var(--muted)]">
           Vista de {label}: cuánto debés en tarjetas, cuánto falta pagar este mes y cuánto gastaste.
@@ -41,7 +41,7 @@ export default async function DashboardPage() {
       <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="rounded-2xl bg-[var(--panel)]/80 p-4 ring-1 ring-white/10">
           <h2 className="mb-3 font-[family-name:var(--font-display)] text-xl">Gasto mensual</h2>
-          <SpendChart data={summary.history} />
+          <SpendChartLazy data={summary.history} />
         </div>
         <div className="rounded-2xl bg-[var(--panel)]/80 p-4 ring-1 ring-white/10">
           <div className="mb-3 flex items-center justify-between gap-2">

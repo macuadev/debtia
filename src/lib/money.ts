@@ -67,6 +67,17 @@ export function toNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+export const DEBT_KINDS = [
+  { value: "card", label: "Tarjeta" },
+  { value: "subscription", label: "Suscripción" },
+  { value: "loan", label: "Préstamo" },
+  { value: "other", label: "Otro" },
+] as const;
+
+export function debtKindLabel(kind: string): string {
+  return DEBT_KINDS.find((item) => item.value === kind)?.label ?? kind;
+}
+
 export function classifyDebt(name: string, isSubscription?: boolean): "card" | "subscription" | "loan" | "other" {
   const n = name.trim().toLowerCase();
   if (isSubscription || n.includes("spotify") || n.includes("microsoft") || n.includes("claro") || n.includes("internet") || n.includes("intenet")) {

@@ -1,9 +1,12 @@
 import { AppNav } from "@/components/AppNav";
+import { getSessionUser } from "@/lib/auth/session";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await getSessionUser();
+
   return (
     <>
-      <AppNav />
+      <AppNav userName={user?.displayName} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </>
   );

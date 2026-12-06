@@ -53,3 +53,6 @@ body.json
 headers.txt
 
 .vercel
+
+.vercel
+.env*

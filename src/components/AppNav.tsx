@@ -10,7 +10,7 @@ const links = [
   { href: "/ajustes", label: "Ajustes" },
 ];
 
-export function AppNav() {
+export function AppNav({ userName }: { userName?: string }) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -43,10 +43,15 @@ export function AppNav() {
               </Link>
             );
           })}
+          {userName ? (
+            <span className="ml-2 hidden max-w-[10rem] truncate px-2 py-1.5 text-[var(--ink)] sm:inline" title={userName}>
+              {userName}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={logout}
-            className="ml-2 rounded-md px-3 py-1.5 text-[var(--muted)] hover:bg-[var(--chip)]"
+            className="rounded-md px-3 py-1.5 text-[var(--muted)] hover:bg-[var(--chip)]"
           >
             Salir
           </button>

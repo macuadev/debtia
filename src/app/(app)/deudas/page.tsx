@@ -3,10 +3,8 @@ import { DebtsTable } from "@/components/DebtsTable";
 import { SalaryForm } from "@/components/SalaryForm";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
-import { connection } from "next/server";
 
 export default async function DeudasPage() {
-  await connection();
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;

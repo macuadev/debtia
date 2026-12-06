@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 export type BankBrand =
+  | "spotify"
+  | "microsoft"
   | "itau"
   | "atlas"
   | "gnb"
@@ -11,12 +13,20 @@ export type BankBrand =
 
 export function detectBank(name: string): BankBrand {
   const n = name.trim().toLowerCase();
+  if (n.includes("spotify")) return "spotify";
+  if (n.includes("microsoft")) return "microsoft";
   if (n.includes("itau") || n.includes("itaú")) return "itau";
   if (n.includes("atlas")) return "atlas";
   if (n.includes("gnb")) return "gnb";
   if (n.includes("sudameris")) return "sudameris";
   if (n.includes("ueno")) return "ueno";
-  if (n.includes("tc ") || n.startsWith("tc") || n.includes(" tarjeta") || n.includes("tarjeta")) {
+  if (
+    n.includes("tc ") ||
+    n.startsWith("tc") ||
+    n.endsWith(" tc") ||
+    n.includes(" tarjeta") ||
+    n.includes("tarjeta")
+  ) {
     return "card";
   }
   return "other";
@@ -43,44 +53,67 @@ function Badge({
   );
 }
 
+function BrandImage({
+  src,
+  title,
+  bg,
+  box = "h-8 w-8",
+  pad = "",
+  rounded = "rounded-lg",
+}: {
+  src: string;
+  title: string;
+  bg: string;
+  box?: string;
+  pad?: string;
+  rounded?: string;
+}) {
+  return (
+    <span
+      title={title}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden shadow-sm ring-1 ring-white/15 ${box} ${rounded} ${pad}`}
+      style={{ background: bg }}
+      aria-hidden
+    >
+      <img src={src} alt="" draggable={false} className="h-full w-full object-contain" />
+    </span>
+  );
+}
+
 export function BankIcon({ name, className = "" }: { name: string; className?: string }) {
   const brand = detectBank(name);
 
+  if (brand === "spotify") {
+    return (
+      <BrandImage src="/brands/spotify.svg" title="Spotify" bg="transparent" rounded="rounded-full" />
+    );
+  }
+
+  if (brand === "microsoft") {
+    return (
+      <BrandImage src="/brands/microsoft.svg" title="Microsoft" bg="#ffffff" pad="p-1.5" />
+    );
+  }
+
   if (brand === "itau") {
     return (
-      <Badge bg="#EC7000" title="Itaú">
-        <svg viewBox="0 0 32 32" className={`h-5 w-5 ${className}`} fill="none">
-          <path
-            d="M11.2 8.2c1.35-1.7 3.2-2.5 4.95-2.5 2.7 0 4.55 1.7 4.55 4.35 0 1.45-.55 2.7-1.85 4.55l-5.7 8.2h3.45l5.35-7.7c1.75-2.5 2.55-4.35 2.55-6.55C24.5 4.35 21.2 1.6 16.3 1.6c-3.15 0-5.85 1.4-7.7 3.85L11.2 8.2Zm1.05 17.6h3.35V28H12.25v-2.2Z"
-            fill="#fff"
-          />
-        </svg>
-      </Badge>
+      <BrandImage src="/brands/itau.svg" title="Itaú" bg="#FF6200" pad="p-1" rounded="rounded-xl" />
     );
   }
 
   if (brand === "atlas") {
-    return (
-      <Badge bg="#0B3D91" title="Banco Atlas">
-        <svg viewBox="0 0 32 32" className={`h-5 w-5 ${className}`} fill="none">
-          <path d="M16 5.5 6.5 26h3.4l1.7-3.9h8.8L22.1 26H25.5L16 5.5Zm0 5.2 3.2 7.4h-6.4L16 10.7Z" fill="#fff" />
-          <path d="M8 22.8h16" stroke="#F5C518" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      </Badge>
-    );
+    return <BrandImage src="/brands/atlas.svg" title="Banco Atlas" bg="#ffffff" />;
   }
 
   if (brand === "gnb") {
     return (
-      <Badge bg="#0F6B3D" title="GNB">
-        <svg viewBox="0 0 32 32" className={`h-5 w-5 ${className}`} fill="none">
-          <circle cx="16" cy="16" r="10.5" stroke="#fff" strokeWidth="2" />
-          <path
-            d="M11.2 16.2c0-2.7 1.9-4.6 4.7-4.6 1.9 0 3.2.8 4 2.1l-2.1 1.15c-.4-.7-1.05-1.15-1.95-1.15-1.35 0-2.25 1.05-2.25 2.5s.9 2.5 2.25 2.5c.95 0 1.6-.45 2.05-1.2l2.1 1.1c-.75 1.35-2.2 2.3-4.2 2.3-2.85 0-4.7-1.95-4.7-4.7Z"
-            fill="#fff"
-          />
-        </svg>
-      </Badge>
+      <BrandImage
+        src="/brands/gnb.svg"
+        title="Banco GNB"
+        bg="#ffffff"
+        box="h-8 w-[5.75rem]"
+        pad="px-1.5 py-1"
+      />
     );
   }
 

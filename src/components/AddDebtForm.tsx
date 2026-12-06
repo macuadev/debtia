@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { maskAmountInput, parseAmount } from "@/lib/money";
+import { DEBT_KINDS, maskAmountInput, parseAmount } from "@/lib/money";
+import type { DebtKind } from "@/lib/types";
 
 export function AddDebtForm({ year, month }: { year: number; month: number }) {
   const router = useRouter();
@@ -10,7 +11,7 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
   const [monthly, setMonthly] = useState("");
   const [total, setTotal] = useState("");
   const [due, setDue] = useState("");
-  const [sub, setSub] = useState(false);
+  const [kind, setKind] = useState<DebtKind | "">("");
   const [msg, setMsg] = useState("");
 
   async function onSubmit(e: React.FormEvent) {
@@ -18,6 +19,10 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
     setMsg("");
     const monthlyAmount = parseAmount(monthly);
     const totalAmount = parseAmount(total || monthly);
+    if (!kind) {
+      setMsg("Elegí el tipo");
+      return;
+    }
     if (!monthlyAmount) {
       setMsg("Ingresá un monto válido");
       return;
@@ -32,7 +37,8 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
         monthly_amount: monthlyAmount,
         total_amount: totalAmount || monthlyAmount,
         due_date: due || null,
-        is_subscription: sub,
+        kind,
+        is_subscription: kind === "subscription",
       }),
     });
     if (!res.ok) {
@@ -44,7 +50,7 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
     setMonthly("");
     setTotal("");
     setDue("");
-    setSub(false);
+    setKind("");
     router.refresh();
   }
 
@@ -79,9 +85,23 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
         value={due}
         onChange={(e) => setDue(e.target.value)}
       />
-      <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
-        <input type="checkbox" checked={sub} onChange={(e) => setSub(e.target.checked)} />
-        Es suscripción
+      <label className="block text-sm text-[var(--muted)]">
+        Tipo
+        <select
+          required
+          className="mt-1 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as DebtKind)}
+        >
+          <option value="" disabled>
+            Elegí el tipo
+          </option>
+          {DEBT_KINDS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </label>
       <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-white">
         Guardar

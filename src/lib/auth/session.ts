@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
@@ -17,8 +18,15 @@ function sign(payload: string): string {
 export type SessionUser = {
   id: string;
   email: string;
+  displayName: string;
   mode: "local" | "supabase";
 };
+
+function nameFromEmail(email: string) {
+  const local = email.split("@")[0]?.trim();
+  if (!local) return "Usuario";
+  return local.charAt(0).toUpperCase() + local.slice(1);
+}
 
 function buildLocalSessionValue(email: string) {
   const payload = Buffer.from(
@@ -51,14 +59,24 @@ export function clearLocalSessionCookie(res: NextResponse) {
   return res;
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (!isLocalAuthEnabled()) {
     const supabase = await createClient();
     const { data } = await supabase.auth.getUser();
     if (!data.user) return null;
+    const email = data.user.email ?? "";
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", data.user.id)
+      .maybeSingle();
+    const displayName =
+      (typeof profile?.display_name === "string" && profile.display_name.trim()) ||
+      nameFromEmail(email);
     return {
       id: data.user.id,
-      email: data.user.email ?? "",
+      email,
+      displayName,
       mode: "supabase",
     };
   }
@@ -82,8 +100,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     exp: number;
   };
   if (decoded.exp < Date.now()) return null;
-  return { id: decoded.id, email: decoded.email, mode: "local" };
-}
+  return {
+    id: decoded.id,
+    email: decoded.email,
+    displayName: nameFromEmail(decoded.email),
+    mode: "local",
+  };
+});
 
 export async function setLocalSession(email: string) {
   const jar = await cookies();

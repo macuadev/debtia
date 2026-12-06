@@ -26,6 +26,7 @@ const createSchema = z.object({
   paid_amount: z.number().optional(),
   due_date: z.string().nullable().optional(),
   is_subscription: z.boolean().optional(),
+  kind: z.enum(["card", "subscription", "loan", "other"]).optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -48,12 +49,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
   const d = parsed.data;
-  const is_subscription = d.is_subscription ?? false;
+  const kind = d.kind ?? classifyDebt(d.name, d.is_subscription ?? false);
+  const is_subscription = kind === "subscription";
   const item = await getStore().addMonthItem({
     year: d.year,
     month: d.month,
     name: d.name,
-    kind: classifyDebt(d.name, is_subscription),
+    kind,
     is_subscription,
     total_amount: d.total_amount ?? d.monthly_amount,
     monthly_amount: d.monthly_amount,

@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
-import { daysUntilDue, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
+import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
 
 export function DebtsTable({ items }: { items: MonthItem[] }) {
   const router = useRouter();
@@ -71,13 +71,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                       <span>{item.name}</span>
                     </span>
                   </td>
-                  <td className="px-3 py-3 capitalize text-[var(--muted)]">
-                    {item.kind === "card"
-                      ? "tarjeta"
-                      : item.kind === "subscription"
-                        ? "suscripción"
-                        : item.kind}
-                  </td>
+                  <td className="px-3 py-3 text-[var(--muted)]">{debtKindLabel(item.kind)}</td>
                   <td className="px-3 py-3">{formatGs(item.monthly_amount)}</td>
                   <td className="px-3 py-3 text-[var(--ok)]">{formatGs(item.paid_amount)}</td>
                   <td className={`px-3 py-3 font-medium ${unpaid ? "text-red-400" : "text-[var(--muted)]"}`}>

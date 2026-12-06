@@ -116,3 +116,14 @@ create index if not exists month_items_user_id_idx on public.month_items (user_i
 create index if not exists payments_month_item_id_idx on public.payments (month_item_id);
 create index if not exists debts_user_id_idx on public.debts (user_id);
 create index if not exists months_user_id_idx on public.months (user_id);
+
+-- Data API: grants explícitos (proyectos nuevos no los dan por defecto)
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant select on all tables in schema public to anon;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+alter default privileges for role postgres in schema public
+  grant select, insert, update, delete on tables to authenticated, service_role;
+alter default privileges for role postgres in schema public
+  grant select on tables to anon;
+alter default privileges for role postgres in schema public
+  grant usage, select on sequences to authenticated, service_role;

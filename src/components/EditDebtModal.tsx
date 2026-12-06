@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { MonthItem } from "@/lib/types";
+import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
-import { classifyDebt, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
+import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
 
 type Props = {
   item: MonthItem;
@@ -18,7 +18,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
   const [monthly, setMonthly] = useState(formatAmount(item.monthly_amount));
   const [paid, setPaid] = useState(formatAmount(item.paid_amount));
   const [dueDate, setDueDate] = useState(item.due_date ?? "");
-  const [isSub, setIsSub] = useState(item.is_subscription);
+  const [kind, setKind] = useState<DebtKind>(item.kind);
   const [payNow, setPayNow] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -29,7 +29,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     setMonthly(formatAmount(item.monthly_amount));
     setPaid(formatAmount(item.paid_amount));
     setDueDate(item.due_date ?? "");
-    setIsSub(item.is_subscription);
+    setKind(item.kind);
     setPayNow("");
     setError("");
   }, [item]);
@@ -51,7 +51,6 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     setError("");
     setSaving(true);
     try {
-      const kind = classifyDebt(name, isSub);
       const res = await fetch("/api/month-items", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -62,8 +61,8 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
           monthly_amount: monthlyN,
           paid_amount: paidN,
           due_date: dueDate || null,
-          is_subscription: isSub,
           kind,
+          is_subscription: kind === "subscription",
         }),
       });
       if (!res.ok) {
@@ -222,14 +221,21 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
             />
           </label>
 
-          <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
-            <input
-              type="checkbox"
-              checked={isSub}
-              onChange={(e) => setIsSub(e.target.checked)}
+          <label className="block text-sm text-[var(--muted)]">
+            Tipo
+            <select
+              required
+              className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-[var(--ink)]"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as DebtKind)}
               disabled={locked}
-            />
-            Es suscripción
+            >
+              {DEBT_KINDS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </label>
 
           <div className="rounded-xl border border-white/10 bg-black/20 p-3">

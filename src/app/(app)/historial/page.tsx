@@ -3,20 +3,31 @@ import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
-import { connection } from "next/server";
 
 export default async function HistorialPage({
   searchParams,
 }: {
   searchParams: Promise<{ y?: string; m?: string }>;
 }) {
-  await connection();
   const sp = await searchParams;
-  const months = await getStore().listMonths();
-  const y = sp.y ? Number(sp.y) : months[0]?.year;
-  const m = sp.m ? Number(sp.m) : months[0]?.month;
-  const detail =
-    y && m ? await getStore().getMonthDetail(y, m) : { month: null, items: [] };
+  const store = getStore();
+  const hasParams = Boolean(sp.y && sp.m);
+
+  let months;
+  let detail;
+  let y: number | undefined;
+  let m: number | undefined;
+
+  if (hasParams) {
+    y = Number(sp.y);
+    m = Number(sp.m);
+    [months, detail] = await Promise.all([store.listMonths(), store.getMonthDetail(y, m)]);
+  } else {
+    months = await store.listMonths();
+    y = months[0]?.year;
+    m = months[0]?.month;
+    detail = y && m ? await store.getMonthDetail(y, m) : { month: null, items: [] };
+  }
 
   return (
     <div className="space-y-6">
