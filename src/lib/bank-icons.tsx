@@ -106,15 +106,7 @@ export function BankIcon({ name, className = "" }: { name: string; className?: s
   }
 
   if (brand === "gnb") {
-    return (
-      <BrandImage
-        src="/brands/gnb.svg"
-        title="Banco GNB"
-        bg="#ffffff"
-        box="h-8 w-[5.75rem]"
-        pad="px-1.5 py-1"
-      />
-    );
+    return <BrandImage src="/brands/gnb.svg" title="Banco GNB" bg="#ffffff" pad="p-1" />;
   }
 
   if (brand === "sudameris") {
