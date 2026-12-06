@@ -9,7 +9,9 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
   const [emailEnabled, setEmailEnabled] = useState(prefs.email_enabled);
   const [pushEnabled, setPushEnabled] = useState(prefs.push_enabled);
   const [weekly, setWeekly] = useState(prefs.weekly_unpaid_reminder);
-  const [days, setDays] = useState(prefs.remind_days.join(","));
+  const [days, setDays] = useState(
+    Array.isArray(prefs?.remind_days) ? prefs.remind_days.join(",") : "3,1,0",
+  );
   const [msg, setMsg] = useState("");
 
   async function save(e: React.FormEvent) {

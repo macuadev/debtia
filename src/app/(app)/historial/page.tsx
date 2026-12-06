@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
@@ -22,6 +23,11 @@ export default async function HistorialPage({
       <section>
         <h1 className="font-[family-name:var(--font-display)] text-4xl">Historial</h1>
         <p className="mt-2 text-[var(--muted)]">Meses importados desde tu Excel y cierres posteriores.</p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-[family-name:var(--font-display)] text-xl">Importar Excel</h2>
+        <ExcelImportButton />
       </section>
 
       <div className="flex flex-wrap gap-2">

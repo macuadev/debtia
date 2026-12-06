@@ -6,8 +6,20 @@ import { connection } from "next/server";
 
 export default async function AjustesPage() {
   await connection();
-  const prefs = await getStore().getPrefs();
   const mode = storageMode();
+  let prefs;
+  try {
+    prefs = await getStore().getPrefs();
+  } catch (err) {
+    console.error("[ajustes] getPrefs", err);
+    prefs = {
+      user_id: "unknown",
+      email_enabled: true,
+      push_enabled: true,
+      remind_days: [3, 1, 0],
+      weekly_unpaid_reminder: true,
+    };
+  }
 
   return (
     <div className="space-y-6">
