@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { applyLocalSessionCookie, verifyLocalCredentials } from "@/lib/auth/session";
-import { useSupabase } from "@/lib/env";
+import { isLocalAuthEnabled } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const email = String(body.email || "");
   const password = String(body.password || "");
 
-  if (useSupabase() && process.env.FORCE_LOCAL_AUTH !== "true") {
+  if (!isLocalAuthEnabled()) {
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {

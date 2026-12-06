@@ -14,10 +14,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const onVercel = process.env.VERCEL === "1";
   const hasSupabase =
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-    process.env.FORCE_LOCAL_AUTH !== "true";
+    (onVercel || process.env.FORCE_LOCAL_AUTH !== "true");
 
   if (hasSupabase) {
     let response = NextResponse.next({ request });

@@ -12,8 +12,17 @@ import type {
 import { monthLabel, recalculateMonthTotals } from "@/lib/money";
 import { uid } from "@/lib/id";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+/** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
+function resolveDataDir() {
+  if (process.env.VERCEL === "1" || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join("/tmp", "debtia-data");
+  }
+  return path.join(process.cwd(), "data");
+}
+
+const DATA_DIR = resolveDataDir();
 const DB_PATH = path.join(DATA_DIR, "db.json");
+
 
 const LOCAL_USER_ID = "local-user";
 

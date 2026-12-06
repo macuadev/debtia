@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { useSupabase } from "@/lib/env";
+import { isLocalAuthEnabled } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
-  if (!useSupabase() || process.env.FORCE_LOCAL_AUTH === "true") {
+  if (isLocalAuthEnabled()) {
     return NextResponse.json(
       { error: "En modo local usá mauri@local / deudas123 (o LOCAL_AUTH_*)" },
       { status: 400 },
