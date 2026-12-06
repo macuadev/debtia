@@ -5,26 +5,39 @@ import { useState } from "react";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("mauri@local");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<"login" | "signup">("login");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError("");
-    const res = await fetch("/api/auth/login", {
+    setInfo("");
+
+    const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
     const data = await res.json();
     setLoading(false);
+
     if (!res.ok) {
-      setError(data.error || "No se pudo iniciar sesión");
+      setError(data.error || "No se pudo continuar");
       return;
     }
+
+    if (mode === "signup") {
+      setInfo("Cuenta creada. Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión.");
+      setMode("login");
+      return;
+    }
+
     router.push("/");
     router.refresh();
   }
@@ -39,7 +52,7 @@ export default function LoginPage() {
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Acceso privado</p>
           <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl">Debtia</h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            Entrá para ver tarjetas, cuotas y gastos del mes.
+            Usá el email/contraseña de tu usuario de Supabase (no mauri@local).
           </p>
         </div>
         <label className="block text-sm text-[var(--muted)]">
@@ -49,7 +62,9 @@ export default function LoginPage() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            placeholder="tu@email.com"
             required
+            autoComplete="email"
           />
         </label>
         <label className="block text-sm text-[var(--muted)]">
@@ -59,16 +74,31 @@ export default function LoginPage() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            placeholder="Mínimo 6 caracteres"
             required
+            minLength={6}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
         </label>
         {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
+        {info ? <p className="text-sm text-[var(--ok)]">{info}</p> : null}
         <button
           type="submit"
           disabled={loading}
           className="w-full rounded-xl bg-[var(--accent)] px-4 py-3 font-medium text-white disabled:opacity-60"
         >
-          {loading ? "Entrando…" : "Entrar"}
+          {loading ? "Esperá…" : mode === "login" ? "Entrar" : "Crear cuenta"}
+        </button>
+        <button
+          type="button"
+          className="w-full text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+          onClick={() => {
+            setMode((m) => (m === "login" ? "signup" : "login"));
+            setError("");
+            setInfo("");
+          }}
+        >
+          {mode === "login" ? "¿Primera vez? Crear cuenta" : "Ya tengo cuenta — Entrar"}
         </button>
       </form>
     </div>
