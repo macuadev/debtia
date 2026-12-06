@@ -126,6 +126,7 @@ function parseSheet(sheetName: string, sheet: XLSX.WorkSheet) {
       emission_date,
       due_date,
       next_due_date,
+      icon_url: null,
     });
   }
 
@@ -223,6 +224,7 @@ export function parseExcelBuffer(
           next_due_date: item.next_due_date,
           months_remaining: item.months_remaining,
           active: true,
+          icon_url: null,
         });
       } else {
         const d = db.debts.find((x) => x.id === debtId)!;

@@ -95,7 +95,7 @@ export default async function HistorialPage({
                   <tr key={item.id} className="border-t border-white/5">
                     <td className="px-3 py-2">
                       <span className="inline-flex items-center gap-2">
-                        <BankIcon name={item.name} />
+                        <BankIcon name={item.name} iconUrl={item.icon_url} />
                         {item.name}
                       </span>
                     </td>

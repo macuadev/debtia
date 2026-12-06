@@ -33,6 +33,7 @@ create table if not exists public.debts (
   next_due_date date,
   months_remaining numeric(10,4),
   active boolean not null default true,
+  icon_url text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -68,6 +69,7 @@ create table if not exists public.month_items (
   emission_date date,
   due_date date,
   next_due_date date,
+  icon_url text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

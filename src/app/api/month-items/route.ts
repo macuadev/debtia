@@ -15,6 +15,7 @@ const patchSchema = z.object({
   kind: z.enum(["card", "subscription", "loan", "other"]).optional(),
   next_month_balance: z.number().optional(),
   months_remaining: z.number().nullable().optional(),
+  icon_url: z.string().nullable().optional(),
 });
 
 const createSchema = z.object({

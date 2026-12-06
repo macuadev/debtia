@@ -39,6 +39,9 @@ yarn-error.log*
 /data/*.json
 !/data/.gitkeep
 
+# iconos subidos en modo local
+/public/uploads
+
 # vercel
 .vercel
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
+import { ICON_ACCEPT } from "@/lib/icon-formats";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
 
 type Props = {
@@ -19,9 +20,12 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
   const [paid, setPaid] = useState(formatAmount(item.paid_amount));
   const [dueDate, setDueDate] = useState(item.due_date ?? "");
   const [kind, setKind] = useState<DebtKind>(item.kind);
+  const [iconUrl, setIconUrl] = useState<string | null>(item.icon_url ?? null);
   const [payNow, setPayNow] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploadingIcon, setUploadingIcon] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setName(item.name);
@@ -30,6 +34,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     setPaid(formatAmount(item.paid_amount));
     setDueDate(item.due_date ?? "");
     setKind(item.kind);
+    setIconUrl(item.icon_url ?? null);
     setPayNow("");
     setError("");
   }, [item]);
@@ -125,7 +130,55 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     onClose();
   }
 
-  const locked = busy || saving;
+  async function onIconSelected(file: File | null) {
+    if (!file) return;
+    setError("");
+    setUploadingIcon(true);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("itemId", item.id);
+      const res = await fetch("/api/icons", { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "No se pudo subir el icono");
+        setUploadingIcon(false);
+        return;
+      }
+      setIconUrl(data.iconUrl ?? null);
+      setUploadingIcon(false);
+      onSaved();
+    } catch {
+      setError("Error de red al subir el icono");
+      setUploadingIcon(false);
+    }
+  }
+
+  async function clearCustomIcon() {
+    setError("");
+    setUploadingIcon(true);
+    try {
+      const res = await fetch("/api/icons", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "No se pudo quitar el icono");
+        setUploadingIcon(false);
+        return;
+      }
+      setIconUrl(null);
+      setUploadingIcon(false);
+      onSaved();
+    } catch {
+      setError("Error de red al quitar el icono");
+      setUploadingIcon(false);
+    }
+  }
+
+  const locked = busy || saving || uploadingIcon;
 
   return (
     <div
@@ -142,7 +195,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <BankIcon name={name || item.name} />
+            <BankIcon name={name || item.name} iconUrl={iconUrl} />
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Editar deuda</p>
               <h2 id="edit-debt-title" className="font-[family-name:var(--font-display)] text-2xl text-[var(--ink)]">
@@ -160,6 +213,47 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
         </div>
 
         <form onSubmit={save} className="space-y-3">
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <p className="mb-2 text-sm text-[var(--muted)]">Icono</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <BankIcon name={name || item.name} iconUrl={iconUrl} />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-lg bg-[var(--chip)] px-3 py-2 text-sm text-[var(--ink)] disabled:opacity-50"
+                >
+                  {uploadingIcon ? "Subiendo…" : "Subir icono"}
+                </button>
+                {iconUrl ? (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={clearCustomIcon}
+                    className="rounded-lg border border-white/15 px-3 py-2 text-sm text-[var(--muted)] disabled:opacity-50"
+                  >
+                    Usar automático
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={ICON_ACCEPT}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = "";
+                void onIconSelected(file);
+              }}
+            />
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              PNG, JPG, WEBP, SVG, GIF, ICO o BMP. Máx. 1 MB. Se aplica a todos los meses con el mismo nombre.
+            </p>
+          </div>
+
           <label className="block text-sm text-[var(--muted)]">
             Nombre
             <input

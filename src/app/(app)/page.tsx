@@ -57,7 +57,7 @@ export default async function DashboardPage() {
               summary.upcoming.map((item) => (
                 <li key={item.id} className="flex items-start justify-between gap-3 border-b border-white/5 pb-2">
                   <div className="flex items-start gap-2.5">
-                    <BankIcon name={item.name} />
+                    <BankIcon name={item.name} iconUrl={item.icon_url} />
                     <div>
                       <p className={`font-medium ${Number(item.remaining_amount) > 0 ? "text-red-200" : ""}`}>
                         {item.name}

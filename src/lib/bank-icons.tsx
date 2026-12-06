@@ -80,7 +80,19 @@ function BrandImage({
   );
 }
 
-export function BankIcon({ name, className = "" }: { name: string; className?: string }) {
+export function BankIcon({
+  name,
+  iconUrl,
+  className = "",
+}: {
+  name: string;
+  iconUrl?: string | null;
+  className?: string;
+}) {
+  if (iconUrl) {
+    return <BrandImage src={iconUrl} title={name} bg="#ffffff" pad="p-0.5" />;
+  }
+
   const brand = detectBank(name);
 
   if (brand === "spotify") {

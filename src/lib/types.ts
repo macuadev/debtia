@@ -26,6 +26,7 @@ export type Debt = {
   next_due_date: string | null;
   months_remaining: number | null;
   active: boolean;
+  icon_url: string | null;
 };
 
 export type Month = {
@@ -57,6 +58,7 @@ export type MonthItem = {
   emission_date: string | null;
   due_date: string | null;
   next_due_date: string | null;
+  icon_url: string | null;
 };
 
 export type Payment = {

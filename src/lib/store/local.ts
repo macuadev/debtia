@@ -174,6 +174,7 @@ export const localStore = {
         | "kind"
         | "next_month_balance"
         | "months_remaining"
+        | "icon_url"
       >
     >,
   ) {
@@ -182,6 +183,18 @@ export const localStore = {
     if (!item) throw new Error("Item no encontrado");
     Object.assign(item, patch);
     item.remaining_amount = Math.max(0, Number(item.monthly_amount) - Number(item.paid_amount));
+    if ("icon_url" in patch) {
+      const iconUrl = patch.icon_url ?? null;
+      const key = item.name.trim().toLowerCase();
+      for (const row of db.month_items) {
+        if (row.name.trim().toLowerCase() === key) row.icon_url = iconUrl;
+      }
+      for (const debt of db.debts) {
+        if (debt.id === item.debt_id || debt.name.trim().toLowerCase() === key) {
+          debt.icon_url = iconUrl;
+        }
+      }
+    }
     refreshMonth(db, item.month_id);
     await saveDb(db);
     return item;
@@ -218,6 +231,7 @@ export const localStore = {
       emission_date: null,
       due_date: input.due_date ?? null,
       next_due_date: null,
+      icon_url: null,
     };
     db.month_items.push(item);
     refreshMonth(db, m.id);

@@ -166,6 +166,7 @@ export const supabaseStore = {
         | "kind"
         | "next_month_balance"
         | "months_remaining"
+        | "icon_url"
       >
     >,
   ) {
@@ -186,6 +187,26 @@ export const supabaseStore = {
       .eq("user_id", uid)
       .select("*")
       .single();
+
+    if ("icon_url" in patch) {
+      const iconUrl = patch.icon_url ?? null;
+      const name = String((data as MonthItem)?.name || item.name);
+      await admin
+        .from("month_items")
+        .update({ icon_url: iconUrl, updated_at: new Date().toISOString() })
+        .eq("user_id", uid)
+        .ilike("name", name);
+      if (item.debt_id) {
+        await admin.from("debts").update({ icon_url: iconUrl, updated_at: new Date().toISOString() }).eq("id", item.debt_id);
+      } else {
+        await admin
+          .from("debts")
+          .update({ icon_url: iconUrl, updated_at: new Date().toISOString() })
+          .eq("user_id", uid)
+          .ilike("name", name);
+      }
+    }
+
     await refreshMonth(item.month_id, uid);
     return data as MonthItem;
   },

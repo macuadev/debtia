@@ -67,7 +67,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                 >
                   <td className={`px-3 py-3 font-medium ${unpaid ? "text-red-200" : "text-[var(--ink)]"}`}>
                     <span className="inline-flex items-center gap-2.5">
-                      <BankIcon name={item.name} />
+                      <BankIcon name={item.name} iconUrl={item.icon_url} />
                       <span>{item.name}</span>
                     </span>
                   </td>
