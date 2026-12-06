@@ -1,3 +1,4 @@
+import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { PrefsForm } from "@/components/PrefsForm";
 import { PushEnable } from "@/components/PushEnable";
 import { getStore, storageMode } from "@/lib/store";
@@ -15,6 +16,11 @@ export default async function AjustesPage() {
         <p className="mt-2 text-[var(--muted)]">
           Notificaciones, PWA y estado del almacenamiento ({mode}).
         </p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-[family-name:var(--font-display)] text-xl">Importar Excel</h2>
+        <ExcelImportButton />
       </section>
 
       <section className="space-y-3">

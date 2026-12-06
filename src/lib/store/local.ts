@@ -343,4 +343,28 @@ export const localStore = {
   async readRaw() {
     return ensureDb();
   },
+
+  /** Reemplaza deudas/meses/pagos con el resultado de una importación Excel. */
+  async replaceFromImport(incoming: AppDatabase) {
+    const current = await ensureDb();
+    const next: AppDatabase = {
+      ...current,
+      debts: incoming.debts.map((d) => ({ ...d, user_id: LOCAL_USER_ID })),
+      months: incoming.months.map((m) => ({ ...m, user_id: LOCAL_USER_ID })),
+      month_items: incoming.month_items.map((i) => ({ ...i, user_id: LOCAL_USER_ID })),
+      payments: incoming.payments.map((p) => ({ ...p, user_id: LOCAL_USER_ID })),
+    };
+    if (incoming.notification_prefs?.[0] && !current.notification_prefs[0]) {
+      next.notification_prefs = [
+        { ...incoming.notification_prefs[0], user_id: LOCAL_USER_ID },
+      ];
+    }
+    await saveDb(next);
+    return {
+      months: next.months.length,
+      debts: next.debts.length,
+      items: next.month_items.length,
+      payments: next.payments.length,
+    };
+  },
 };

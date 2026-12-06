@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import type {
+  AppDatabase,
   DashboardSummary,
   Month,
   MonthItem,
@@ -381,5 +382,66 @@ export const supabaseStore = {
       kind,
       payload,
     });
+  },
+
+  /** Borra deudas del usuario e inserta el resultado de una importación Excel. */
+  async replaceFromImport(incoming: AppDatabase) {
+    const uid = await userId();
+    const admin = createAdminClient();
+
+    for (const table of [
+      "notification_log",
+      "payments",
+      "month_items",
+      "months",
+      "debts",
+    ] as const) {
+      const { error } = await admin.from(table).delete().eq("user_id", uid);
+      if (error) throw new Error(`No se pudo limpiar ${table}: ${error.message}`);
+    }
+
+    if (incoming.debts.length) {
+      const { error } = await admin.from("debts").insert(
+        incoming.debts.map((d) => ({ ...d, user_id: uid })),
+      );
+      if (error) throw new Error(`debts: ${error.message}`);
+    }
+    if (incoming.months.length) {
+      const { error } = await admin.from("months").insert(
+        incoming.months.map((m) => ({ ...m, user_id: uid })),
+      );
+      if (error) throw new Error(`months: ${error.message}`);
+    }
+    if (incoming.month_items.length) {
+      const { error } = await admin.from("month_items").insert(
+        incoming.month_items.map((i) => ({ ...i, user_id: uid })),
+      );
+      if (error) throw new Error(`month_items: ${error.message}`);
+    }
+    if (incoming.payments.length) {
+      const { error } = await admin.from("payments").insert(
+        incoming.payments.map((p) => ({ ...p, user_id: uid })),
+      );
+      if (error) throw new Error(`payments: ${error.message}`);
+    }
+
+    const { data: prefs } = await admin
+      .from("notification_prefs")
+      .select("user_id")
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (!prefs && incoming.notification_prefs?.[0]) {
+      await admin.from("notification_prefs").insert({
+        ...incoming.notification_prefs[0],
+        user_id: uid,
+      });
+    }
+
+    return {
+      months: incoming.months.length,
+      debts: incoming.debts.length,
+      items: incoming.month_items.length,
+      payments: incoming.payments.length,
+    };
   },
 };
