@@ -149,7 +149,7 @@ function Eye({
 
 function Leg({
   className,
-  origin,
+  gait,
   fur,
   shade,
   x,
@@ -157,8 +157,8 @@ function Leg({
   length,
   width,
 }: {
-  className: string;
-  origin: string;
+  className?: string;
+  gait: string;
   fur: string;
   shade: string;
   x: number;
@@ -166,22 +166,36 @@ function Leg({
   length: number;
   width: number;
 }) {
-  const knee = y + length * 0.48;
+  const hipX = x + width * 0.45;
+  const kneeY = y + length * 0.46;
   const pawY = y + length;
+  const toe = shadeHex(shade, -0.18);
   return (
-    <g className={`pet-leg ${className}`} style={{ transformOrigin: origin }}>
-      <path
-        d={`M${x} ${y}
-            C ${x - width * 0.15} ${knee - 4}, ${x - width * 0.35} ${knee}, ${x - width * 0.1} ${pawY - 6}
-            L ${x + width * 0.85} ${pawY - 5}
-            C ${x + width * 0.95} ${knee + 2}, ${x + width * 0.7} ${knee - 2}, ${x + width} ${y + 2}
-            Z`}
-        fill={fur}
-      />
-      <ellipse cx={x + width * 0.42} cy={pawY - 1.2} rx={width * 0.72} ry="3.1" fill={shade} />
-      <ellipse cx={x + width * 0.18} cy={pawY + 0.4} rx="1.15" ry="0.8" fill={shadeHex(shade, -0.15)} />
-      <ellipse cx={x + width * 0.48} cy={pawY + 0.7} rx="1.15" ry="0.8" fill={shadeHex(shade, -0.15)} />
-      <ellipse cx={x + width * 0.76} cy={pawY + 0.3} rx="1.1" ry="0.75" fill={shadeHex(shade, -0.15)} />
+    <g className={`pet-leg ${gait} ${className ?? ""}`}>
+      <g className="pet-leg-hip" style={{ transformOrigin: `${hipX}px ${y}px` }}>
+        <path
+          d={`M${x + 1} ${y}
+              C ${x - 1} ${y + length * 0.22}, ${x - 2} ${kneeY - 2}, ${x + 1} ${kneeY + 1}
+              L ${x + width - 1} ${kneeY}
+              C ${x + width + 1} ${kneeY - 4}, ${x + width} ${y + length * 0.18}, ${x + width - 0.5} ${y + 1}
+              Z`}
+          fill={fur}
+        />
+        <g className="pet-leg-knee" style={{ transformOrigin: `${hipX}px ${kneeY}px` }}>
+          <path
+            d={`M${x + 1.5} ${kneeY - 1}
+                C ${x} ${kneeY + length * 0.18}, ${x + 0.5} ${pawY - 7}, ${x + 2} ${pawY - 3}
+                L ${x + width - 1} ${pawY - 3}
+                C ${x + width + 0.5} ${pawY - 8}, ${x + width} ${kneeY + length * 0.16}, ${x + width - 1.2} ${kneeY}
+                Z`}
+            fill={fur}
+          />
+          <ellipse className="pet-leg-paw" cx={hipX + 0.6} cy={pawY - 1} rx={width * 0.78} ry="3.2" fill={shade} />
+          <ellipse cx={x + 1.6} cy={pawY + 0.5} rx="1.2" ry="0.85" fill={toe} />
+          <ellipse cx={hipX} cy={pawY + 0.9} rx="1.25" ry="0.85" fill={toe} />
+          <ellipse cx={x + width - 1.2} cy={pawY + 0.4} rx="1.15" ry="0.8" fill={toe} />
+        </g>
+      </g>
     </g>
   );
 }
@@ -236,8 +250,8 @@ function CatBody({
         />
       ) : null}
 
-      <Leg className="pet-leg-b" origin="78px 96px" fur={paw} shade={points} x={70} y={96} length={28} width={9} />
-      <Leg className="pet-leg-a" origin="108px 98px" fur={paw} shade={points} x={102} y={98} length={26} width={8.5} />
+      <Leg gait="pet-gait-0" fur={paw} shade={points} x={66} y={92} length={34} width={8.5} />
+      <Leg gait="pet-gait-1" fur={paw} shade={points} x={104} y={94} length={32} width={8} />
 
       <path
         d="M52 78 C50 58, 68 46, 92 48 C112 46, 128 54, 136 68 C146 62, 158 66, 162 78 C164 92, 150 104, 128 106 C104 110, 74 108, 58 98 C48 92, 48 84, 52 78 Z"
@@ -282,8 +296,8 @@ function CatBody({
       )}
       <path d="M164 70 H186 M164 74 H188 M150 72 H132 M150 75 H130" stroke={bodyShade} strokeWidth="1.05" strokeLinecap="round" />
 
-      <Leg className="pet-leg-a" origin="86px 98px" fur={bodyFur} shade={points} x={80} y={98} length={28} width={9} />
-      <Leg className="pet-leg-b" origin="122px 100px" fur={style === "esmoquin" ? "#f7f4ef" : bodyFur} shade={points} x={116} y={100} length={26} width={8.5} />
+      <Leg gait="pet-gait-2" fur={bodyFur} shade={points} x={78} y={94} length={34} width={9} />
+      <Leg gait="pet-gait-3" fur={style === "esmoquin" ? "#f7f4ef" : bodyFur} shade={points} x={118} y={96} length={32} width={8.5} />
     </>
   );
 }
@@ -341,8 +355,8 @@ function DogBody({
         strokeWidth="7.5"
         strokeLinecap="round"
       />
-      <Leg className="pet-leg-b" origin="76px 98px" fur={palette.shade} shade={palette.deep} x={68} y={98} length={28} width={10} />
-      <Leg className="pet-leg-a" origin="112px 100px" fur={palette.shade} shade={palette.deep} x={106} y={100} length={26} width={9.5} />
+      <Leg gait="pet-gait-0" fur={palette.shade} shade={palette.deep} x={64} y={94} length={34} width={9.5} />
+      <Leg gait="pet-gait-1" fur={palette.shade} shade={palette.deep} x={108} y={96} length={32} width={9} />
 
       <path
         d="M48 80 C46 58, 66 46, 92 48 C114 46, 132 56, 140 70 C154 66, 168 74, 170 86 C168 100, 150 108, 124 108 C96 112, 68 108, 54 96 C46 90, 44 86, 48 80 Z"
@@ -372,8 +386,8 @@ function DogBody({
       )}
       <path d="M170 78 q6 8 2 12" stroke="#c45b62" strokeWidth="2.2" fill="none" strokeLinecap="round" />
 
-      <Leg className="pet-leg-a" origin="86px 100px" fur={palette.fur} shade={palette.deep} x={80} y={100} length={28} width={10} />
-      <Leg className="pet-leg-b" origin="124px 102px" fur={palette.fur} shade={palette.deep} x={118} y={102} length={26} width={9.5} />
+      <Leg gait="pet-gait-2" fur={palette.fur} shade={palette.deep} x={78} y={96} length={34} width={10} />
+      <Leg gait="pet-gait-3" fur={palette.fur} shade={palette.deep} x={122} y={98} length={32} width={9.5} />
     </>
   );
 }
@@ -392,16 +406,7 @@ function BunnyBody({
   return (
     <>
       <circle cx="52" cy="92" r="9" fill={palette.belly} />
-      <Leg
-        className="pet-leg-hind"
-        origin="78px 100px"
-        fur={palette.shade}
-        shade={palette.deep}
-        x={66}
-        y={100}
-        length={24}
-        width={14}
-      />
+      <Leg className="pet-leg-hind" gait="pet-gait-hind" fur={palette.shade} shade={palette.deep} x={62} y={96} length={30} width={13} />
       <ellipse cx="92" cy="86" rx="38" ry="24" fill={palette.fur} />
       <ellipse cx="96" cy="94" rx="22" ry="12" fill={palette.belly} />
       <circle cx="136" cy="70" r="20" fill={palette.fur} />
@@ -424,26 +429,9 @@ function BunnyBody({
         />
       )}
       <path d="M154 76 H172 M154 79 H174 M140 78 H126" stroke={palette.shade} strokeWidth="1" strokeLinecap="round" />
-      <Leg
-        className="pet-leg-front"
-        origin="124px 96px"
-        fur={palette.fur}
-        shade={palette.deep}
-        x={118}
-        y={96}
-        length={26}
-        width={8}
-      />
-      <Leg
-        className="pet-leg-front"
-        origin="112px 98px"
-        fur={palette.shade}
-        shade={palette.deep}
-        x={106}
-        y={98}
-        length={24}
-        width={8}
-      />
+      <Leg className="pet-leg-hind" gait="pet-gait-hind-near" fur={palette.fur} shade={palette.deep} x={74} y={98} length={30} width={12} />
+      <Leg className="pet-leg-front" gait="pet-gait-front" fur={palette.shade} shade={palette.deep} x={104} y={94} length={30} width={8} />
+      <Leg className="pet-leg-front" gait="pet-gait-front-near" fur={palette.fur} shade={palette.deep} x={116} y={92} length={32} width={8} />
     </>
   );
 }

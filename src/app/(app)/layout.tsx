@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <AppNav userName={user?.displayName} />
       <DebtPetHost>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-40">{children}</main>
       </DebtPetHost>
     </>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { navHiddenSnapshot, subscribeNav } from "@/components/AppNav";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
@@ -86,6 +87,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const prefs = parsePrefs(useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0"));
   const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind] ?? readPetLook(kind);
+  const navHidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
+  const petBottom = navHidden ? "bottom-0" : "bottom-[4.75rem]";
   const [eating, setEating] = useState(false);
   const [congrats, setCongrats] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -306,7 +309,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       {prefs.visible && prefs.minimized ? (
         <button
           type="button"
-          className="fixed bottom-3 right-3 z-30 rounded-full bg-[var(--panel)]/90 px-3 py-2 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10"
+          className={`fixed right-3 z-30 rounded-full bg-[var(--panel)]/90 px-3 py-2 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10 ${navHidden ? "bottom-3" : "bottom-[5.25rem]"}`}
           onClick={() => savePetPrefs({ minimized: false })}
         >
           Mostrar {pet.name}
@@ -314,7 +317,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {prefs.visible && !prefs.minimized ? (
-        <div ref={stageRef} className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28">
+        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-28 ${petBottom}`}>
           <button
             ref={petRef}
             type="button"
