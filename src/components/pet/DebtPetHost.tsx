@@ -4,19 +4,24 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
+  PET_APPEARANCE_EVENT,
   PET_CONGRATS_MS,
   PET_FEED_EVENT,
   PET_KIND_EVENT,
   PET_OPTIONS,
   PET_PREFS_EVENT,
+  defaultPetLooksSnapshot,
   getPetOption,
+  petLooksSnapshot,
   petStatusLabel,
+  readPetLook,
   readPetPrefs,
   readStoredPetKind,
   savePetKind,
   savePetPrefs,
   type PetFeedDetail,
   type PetKind,
+  type PetLook,
   type PetPrefs,
   type PetStatus,
 } from "@/lib/pet";
@@ -28,8 +33,8 @@ const FALLBACK: PetStatus = {
   paymentCount: 0,
 };
 
-const PET_WIDTH = 112;
-const PET_HEIGHT = 78;
+const PET_WIDTH = 124;
+const PET_HEIGHT = 86;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -59,6 +64,15 @@ function parsePrefs(key: string): PetPrefs {
   return { visible: visible !== "0", minimized: minimized === "1" };
 }
 
+function subscribeLooks(onStoreChange: () => void) {
+  window.addEventListener(PET_APPEARANCE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_APPEARANCE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
 type FoodFlight = {
   startX: number;
   startY: number;
@@ -70,6 +84,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<PetStatus>(FALLBACK);
   const kind = useSyncExternalStore(subscribePetKind, readStoredPetKind, () => DEFAULT_PET_KIND);
   const prefs = parsePrefs(useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0"));
+  const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
+  const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind] ?? readPetLook(kind);
   const [eating, setEating] = useState(false);
   const [congrats, setCongrats] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -243,49 +259,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      <style>{`
-        @keyframes pet-idle {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-3px); }
-        }
-        @keyframes pet-walk {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-4px); }
-        }
-        @keyframes pet-eat {
-          0%, 100% { transform: translateY(0) scale(1); }
-          40% { transform: translateY(-3px) scale(1.04); }
-        }
-        @keyframes pet-step {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-3px); }
-        }
-        @keyframes pet-tail {
-          0%, 100% { transform: rotate(0deg); }
-          50% { transform: rotate(12deg); }
-        }
-        @keyframes pet-blink {
-          0%, 92%, 100% { transform: scaleY(1); }
-          96% { transform: scaleY(0.1); }
-        }
-        @keyframes pet-food {
-          0% { transform: translate(-50%, -50%) scale(1) rotate(-12deg); opacity: 0; }
-          12% { opacity: 1; }
-          100% { transform: translate(-50%, -50%) scale(0.35) rotate(8deg); opacity: 0.15; }
-        }
-        .pet-idle { animation: pet-idle 2.2s ease-in-out infinite; }
-        .pet-walk { animation: pet-walk 0.46s ease-in-out infinite; }
-        .pet-eat { animation: pet-eat 0.45s ease-in-out 3; }
-        .pet-walk .pet-legs rect:nth-child(odd) { animation: pet-step 0.46s ease-in-out infinite; }
-        .pet-walk .pet-legs rect:nth-child(even) { animation: pet-step 0.46s ease-in-out infinite reverse; }
-        .pet-tail { transform-origin: 42px 72px; animation: pet-tail 1.4s ease-in-out infinite; }
-        .pet-blink { transform-origin: center; animation: pet-blink 4.2s ease-in-out infinite; }
-        .pet-food { animation: pet-food 1.05s ease-in forwards; }
-        @media (prefers-reduced-motion: reduce) {
-          .pet-idle, .pet-walk, .pet-eat, .pet-tail, .pet-blink, .pet-food,
-          .pet-walk .pet-legs rect { animation: none; }
-        }
-      `}</style>
 
       {congrats ? (
         <div
@@ -356,6 +329,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
             <PetMascot
               kind={kind}
               mood={status.mood}
+              look={look}
               eating={eating}
               walking={!eating && status.mood !== "dead"}
               facing={facing}

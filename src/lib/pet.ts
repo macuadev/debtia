@@ -3,9 +3,11 @@ export const PET_DEATH_AFTER_DAYS = 3;
 export const PET_FEED_EVENT = "debtia:pet-feed";
 export const PET_KIND_EVENT = "debtia:pet-kind";
 export const PET_PREFS_EVENT = "debtia:pet-prefs";
+export const PET_APPEARANCE_EVENT = "debtia:pet-appearance";
 export const PET_KIND_STORAGE_KEY = "debtia.petKind";
 export const PET_VISIBLE_STORAGE_KEY = "debtia.petVisible";
 export const PET_MINIMIZED_STORAGE_KEY = "debtia.petMinimized";
+export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
 export const DEFAULT_PET_KIND = "cat" as const;
 export const PET_CONGRATS_MS = 8000;
 
@@ -33,6 +35,150 @@ export type PetPrefs = {
   visible: boolean;
   minimized: boolean;
 };
+
+export const CAT_STYLES = [
+  { id: "clasico", label: "Clásico" },
+  { id: "atigrado", label: "Atigrado" },
+  { id: "esmoquin", label: "Esmoquin" },
+  { id: "siames", label: "Siamés" },
+  { id: "carey", label: "Carey" },
+  { id: "esponjoso", label: "Esponjoso" },
+] as const;
+
+export type CatStyle = (typeof CAT_STYLES)[number]["id"];
+
+export type PetLook = {
+  fur: string;
+  eyes: string;
+  catStyle: CatStyle;
+};
+
+export type PetLooks = Record<PetKind, PetLook>;
+
+export const FUR_SWATCHES = [
+  { id: "naranja", label: "Naranja", value: "#e39a55" },
+  { id: "canela", label: "Canela", value: "#c4844c" },
+  { id: "marron", label: "Marrón", value: "#8a5a3b" },
+  { id: "crema", label: "Crema", value: "#e7d3b0" },
+  { id: "gris", label: "Gris", value: "#8d9298" },
+  { id: "negro", label: "Negro", value: "#2f2c2a" },
+  { id: "blanco", label: "Blanco", value: "#f4f1ec" },
+  { id: "lila", label: "Lila", value: "#b7a3c9" },
+] as const;
+
+export const EYE_SWATCHES = [
+  { id: "ambar", label: "Ámbar", value: "#d39a2e" },
+  { id: "verde", label: "Verde", value: "#6f9a45" },
+  { id: "azul", label: "Azul", value: "#4f86b8" },
+  { id: "miel", label: "Miel", value: "#b56a2b" },
+  { id: "cobre", label: "Cobre", value: "#a85a32" },
+  { id: "gris", label: "Gris", value: "#7d8b86" },
+  { id: "oscuro", label: "Oscuro", value: "#2a211c" },
+] as const;
+
+export const DEFAULT_PET_LOOKS: PetLooks = {
+  cat: { fur: "#e39a55", eyes: "#d39a2e", catStyle: "clasico" },
+  dog: { fur: "#c4844c", eyes: "#5c3b24", catStyle: "clasico" },
+  bunny: { fur: "#f3eee8", eyes: "#7a4554", catStyle: "clasico" },
+};
+
+export function isCatStyle(value: string | null | undefined): value is CatStyle {
+  return CAT_STYLES.some((style) => style.id === value);
+}
+
+export function normalizeHex(value: string | null | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const raw = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toLowerCase();
+  }
+  return fallback;
+}
+
+function hexToRgb(hex: string) {
+  return {
+    r: Number.parseInt(hex.slice(1, 3), 16),
+    g: Number.parseInt(hex.slice(3, 5), 16),
+    b: Number.parseInt(hex.slice(5, 7), 16),
+  };
+}
+
+function clampByte(value: number) {
+  return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+export function mixHex(from: string, to: string, amount: number): string {
+  const a = hexToRgb(normalizeHex(from, "#000000"));
+  const b = hexToRgb(normalizeHex(to, "#000000"));
+  const t = Math.max(0, Math.min(1, amount));
+  const channel = (start: number, end: number) =>
+    clampByte(start + (end - start) * t)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(a.r, b.r)}${channel(a.g, b.g)}${channel(a.b, b.b)}`;
+}
+
+export function shadeHex(hex: string, amount: number): string {
+  return amount >= 0 ? mixHex(hex, "#ffffff", amount) : mixHex(hex, "#1a120e", -amount);
+}
+
+function defaultLook(kind: PetKind): PetLook {
+  return { ...DEFAULT_PET_LOOKS[kind] };
+}
+
+function parseLook(kind: PetKind, value: unknown): PetLook {
+  const fallback = defaultLook(kind);
+  if (!value || typeof value !== "object") return fallback;
+  const record = value as Partial<PetLook>;
+  return {
+    fur: normalizeHex(record.fur, fallback.fur),
+    eyes: normalizeHex(record.eyes, fallback.eyes),
+    catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
+  };
+}
+
+export function readPetLooks(): PetLooks {
+  const defaults: PetLooks = {
+    cat: defaultLook("cat"),
+    dog: defaultLook("dog"),
+    bunny: defaultLook("bunny"),
+  };
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(PET_APPEARANCE_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<PetKind, unknown>>;
+    return {
+      cat: parseLook("cat", parsed.cat),
+      dog: parseLook("dog", parsed.dog),
+      bunny: parseLook("bunny", parsed.bunny),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function readPetLook(kind: PetKind = readStoredPetKind()): PetLook {
+  return readPetLooks()[kind];
+}
+
+export function petLooksSnapshot(): string {
+  return JSON.stringify(readPetLooks());
+}
+
+export function defaultPetLooksSnapshot(): string {
+  return JSON.stringify(DEFAULT_PET_LOOKS);
+}
+
+export function savePetLook(kind: PetKind, patch: Partial<PetLook>) {
+  if (typeof window === "undefined") return;
+  const current = readPetLooks();
+  const nextLook = parseLook(kind, { ...current[kind], ...patch });
+  const next: PetLooks = { ...current, [kind]: nextLook };
+  window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent<PetLooks>(PET_APPEARANCE_EVENT, { detail: next }));
+}
 
 export function isPetKind(value: string | null | undefined): value is PetKind {
   return PET_OPTIONS.some((option) => option.id === value);
