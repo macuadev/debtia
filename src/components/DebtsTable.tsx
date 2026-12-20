@@ -6,6 +6,7 @@ import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
+import { feedDebtPet } from "@/lib/pet";
 
 export function DebtsTable({ items }: { items: MonthItem[] }) {
   const router = useRouter();
@@ -16,12 +17,13 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
     const remaining = Math.max(0, Number(item.remaining_amount));
     if (remaining <= 0) return;
     setBusy(item.id);
-    await fetch("/api/payments", {
+    const res = await fetch("/api/payments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ monthItemId: item.id, amount: remaining, note: "Pago completo" }),
     });
     setBusy(null);
+    if (res.ok) feedDebtPet({ debtName: item.name });
     router.refresh();
   }
 

@@ -1,4 +1,5 @@
 import { AppNav } from "@/components/AppNav";
+import { DebtPetHost } from "@/components/pet/DebtPetHost";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -7,7 +8,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       <AppNav userName={user?.displayName} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <DebtPetHost>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      </DebtPetHost>
     </>
   );
 }

@@ -261,6 +261,21 @@ export const supabaseStore = {
     return data as MonthItem;
   },
 
+  async getLatestPayment() {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { data, count } = await admin
+      .from("payments")
+      .select("paid_at", { count: "exact" })
+      .eq("user_id", uid)
+      .order("paid_at", { ascending: false })
+      .limit(1);
+    return {
+      lastPaidAt: data?.[0]?.paid_at ?? null,
+      paymentCount: count ?? 0,
+    };
+  },
+
   async registerPayment(monthItemId: string, amount: number, note?: string) {
     const uid = await userId();
     const admin = createAdminClient();

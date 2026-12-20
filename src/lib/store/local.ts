@@ -239,6 +239,18 @@ export const localStore = {
     return item;
   },
 
+  async getLatestPayment() {
+    const db = await ensureDb();
+    const dates = db.payments
+      .map((payment) => payment.paid_at)
+      .filter(Boolean)
+      .sort();
+    return {
+      lastPaidAt: dates.at(-1) ?? null,
+      paymentCount: db.payments.length,
+    };
+  },
+
   async registerPayment(monthItemId: string, amount: number, note?: string) {
     const db = await ensureDb();
     const item = db.month_items.find((i) => i.id === monthItemId);

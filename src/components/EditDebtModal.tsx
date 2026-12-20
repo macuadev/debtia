@@ -5,6 +5,7 @@ import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { ICON_ACCEPT } from "@/lib/icon-formats";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
+import { feedDebtPet } from "@/lib/pet";
 
 type Props = {
   item: MonthItem;
@@ -91,6 +92,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
           onSaved();
           return;
         }
+        feedDebtPet({ debtName: item.name });
       }
 
       setSaving(false);
@@ -106,12 +108,13 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     const rem = Math.max(0, Number(item.remaining_amount));
     if (rem <= 0) return;
     setSaving(true);
-    await fetch("/api/payments", {
+    const res = await fetch("/api/payments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ monthItemId: item.id, amount: rem, note: "Pago completo" }),
     });
     setSaving(false);
+    if (res.ok) feedDebtPet({ debtName: item.name });
     onSaved();
     onClose();
   }
