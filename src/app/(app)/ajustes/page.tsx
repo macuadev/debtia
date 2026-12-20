@@ -1,4 +1,5 @@
 import { ExcelImportButton } from "@/components/ExcelImportButton";
+import { PetSettings } from "@/components/pet/PetSettings";
 import { PrefsForm } from "@/components/PrefsForm";
 import { PushEnable } from "@/components/PushEnable";
 import { getStore, storageMode } from "@/lib/store";
@@ -36,6 +37,11 @@ export default async function AjustesPage() {
       <section className="space-y-3">
         <h2 className="font-[family-name:var(--font-display)] text-xl">Preferencias</h2>
         <PrefsForm prefs={prefs} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-[family-name:var(--font-display)] text-xl">Mascota</h2>
+        <PetSettings />
       </section>
 
       <section className="space-y-3">
