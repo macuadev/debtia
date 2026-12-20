@@ -370,6 +370,24 @@ export const supabaseStore = {
     };
   },
 
+  async deleteMonthItem(monthItemId: string) {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { data: item } = await admin
+      .from("month_items")
+      .select("id, month_id")
+      .eq("id", monthItemId)
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (!item) throw new Error("Item no encontrado");
+    const payments = await admin.from("payments").delete().eq("month_item_id", monthItemId).eq("user_id", uid);
+    throwIfError(payments.error, "No se pudieron borrar los pagos");
+    const removed = await admin.from("month_items").delete().eq("id", monthItemId).eq("user_id", uid);
+    throwIfError(removed.error, "No se pudo eliminar la deuda");
+    await refreshMonth(item.month_id, uid);
+    return { ok: true, id: monthItemId };
+  },
+
   async registerPayment(monthItemId: string, amount: number, note?: string) {
     const uid = await userId();
     const admin = createAdminClient();

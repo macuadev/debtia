@@ -30,6 +30,21 @@ const createSchema = z.object({
   kind: z.enum(["card", "subscription", "loan", "other"]).optional(),
 });
 
+export async function DELETE(request: Request) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  const body = (await request.json()) as { id?: unknown };
+  if (typeof body.id !== "string" || !body.id) {
+    return NextResponse.json({ error: "Falta la deuda" }, { status: 400 });
+  }
+  try {
+    return NextResponse.json(await getStore().deleteMonthItem(body.id));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "No se pudo eliminar";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
 export async function PATCH(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });

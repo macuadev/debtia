@@ -13,6 +13,23 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
   const [editing, setEditing] = useState<MonthItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  async function deleteDebt(item: MonthItem) {
+    if (!window.confirm(`¿Eliminar la deuda "${item.name}"?`)) return;
+    setBusy(item.id);
+    const res = await fetch("/api/month-items", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id }),
+    });
+    setBusy(null);
+    if (!res.ok) {
+      window.alert("No se pudo eliminar la deuda");
+      return;
+    }
+    if (editing?.id === item.id) setEditing(null);
+    router.refresh();
+  }
+
   async function markFullyPaid(item: MonthItem) {
     const remaining = Math.max(0, Number(item.remaining_amount));
     if (remaining <= 0) return;
@@ -113,6 +130,14 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                         className="rounded-md bg-[var(--chip)] px-3 py-1.5 text-[var(--ink)] disabled:opacity-40 hover:brightness-110"
                       >
                         {busy === item.id ? "…" : "Pagar todo"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === item.id}
+                        onClick={() => deleteDebt(item)}
+                        className="rounded-md border border-red-400/40 px-3 py-1.5 text-red-200 disabled:opacity-40 hover:bg-red-950/40"
+                      >
+                        Eliminar
                       </button>
                     </div>
                   </td>

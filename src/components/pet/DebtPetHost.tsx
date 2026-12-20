@@ -98,17 +98,24 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const [eating, setEating] = useState(false);
   const [sitting, setSitting] = useState(false);
   const [petting, setPetting] = useState(false);
-  const [hearts, setHearts] = useState(0);
+  const [hearts, setHearts] = useState<{ id: number; dx: number }[]>([]);
   const [congrats, setCongrats] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [facing, setFacing] = useState<"left" | "right">("right");
   const [food, setFood] = useState<FoodFlight | null>(null);
   const [pickerX, setPickerX] = useState(24);
   const [confettiOn, setConfettiOn] = useState(false);
-  const strokeRef = useRef({ active: false, moved: false, x: 0 });
-  const bowlRef = useRef<HTMLDivElement>(null);
+  const strokeRef = useRef({ active: false, moved: false, long: false, x: 0, timer: 0 });
+  const bowlSide = "right" as const;
+  const [nearBowl, setNearBowl] = useState(false);
+  const [wantsPets, setWantsPets] = useState(false);
   const grabbing =
-    (status.begging || status.mood === "hungry") && !eating && !sitting && !petting && status.mood !== "dead";
+    (status.begging || status.mood === "hungry") &&
+    nearBowl &&
+    !eating &&
+    !sitting &&
+    !petting &&
+    status.mood !== "dead";
   const [notice, setNotice] = useState<string | null>(null);
   const pet = getPetOption(kind);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -117,6 +124,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const posRef = useRef({ x: 24, dir: 1 as 1 | -1 });
   const sizeRef = useRef(status.size || 1);
   const askRef = useRef<HTMLDivElement>(null);
+  const petAskRef = useRef<HTMLDivElement>(null);
   sizeRef.current = status.size || 1;
 
   useEffect(() => {
@@ -165,29 +173,59 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       last = now;
       const max = Math.max(16, window.innerWidth - PET_WIDTH - 16);
       const next = posRef.current;
-      if (!eating && !sitting && !petting && !grabbing) {
-        next.x += next.dir * 0.045 * dt;
-        if (next.x >= max) {
-          next.x = max;
-          next.dir = -1;
-          setFacing("left");
-        } else if (next.x <= 16) {
-          next.x = 16;
-          next.dir = 1;
-          setFacing("right");
+      const bowlX = bowlSide === "right" ? window.innerWidth - 72 : 16;
+      const mouthX = next.x + (next.dir === 1 ? PET_WIDTH * 0.72 : PET_WIDTH * 0.18);
+      const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 28;
+      setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
+      const hungry = status.mood === "hungry" || status.begging;
+      if (!eating && !sitting && !petting && !(hungry && closeToBowl)) {
+        if (hungry) {
+          const target = bowlSide === "right" ? bowlX - PET_WIDTH * 0.72 : bowlX + 8;
+          const delta = target - next.x;
+          if (Math.abs(delta) > 2) {
+            next.dir = delta > 0 ? 1 : -1;
+            next.x += next.dir * 0.06 * dt;
+            setFacing(next.dir === 1 ? "right" : "left");
+          }
+        } else {
+          next.x += next.dir * 0.045 * dt;
+          if (next.x >= max) {
+            next.x = max;
+            next.dir = -1;
+            setFacing("left");
+          } else if (next.x <= 16) {
+            next.x = 16;
+            next.dir = 1;
+            setFacing("right");
+          }
         }
       }
       node.style.transform = `translate3d(${next.x}px, 0, 0) scale(${sizeRef.current})`;
       if (askRef.current) askRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
-      const bowlTarget = grabbing
-        ? next.x + (next.dir === 1 ? PET_WIDTH * 0.62 : PET_WIDTH * 0.08)
-        : next.x + (next.dir === 1 ? PET_WIDTH + 10 : -46);
-      if (bowlRef.current) bowlRef.current.style.transform = `translate3d(${bowlTarget}px, 0, 0)`;
+      if (petAskRef.current) petAskRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [eating, grabbing, petting, prefs.minimized, prefs.visible, sitting, status.mood]);
+  }, [eating, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood]);
+
+  useEffect(() => {
+    if (!prefs.visible || prefs.minimized || status.mood === "dead") {
+      setWantsPets(false);
+      return;
+    }
+    let asking = false;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        asking = !asking;
+        setWantsPets(asking && !petting);
+        schedule();
+      }, asking ? 4200 : 9000);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [petting, prefs.minimized, prefs.visible, status.mood]);
 
   useEffect(() => {
     if (!prefs.visible || prefs.minimized || status.mood === "dead" || eating) {
@@ -341,6 +379,17 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
 
+      {wantsPets && !petting && prefs.visible && !prefs.minimized && status.mood !== "dead" ? (
+        <div
+          ref={petAskRef}
+          className="pointer-events-none fixed z-30 max-w-[12rem] rounded-2xl bg-[var(--panel)]/95 px-3 py-2 text-xs text-[var(--ink)] shadow-lg ring-1 ring-white/10"
+          style={{ left: 8, bottom: navHidden ? 118 : 194 }}
+          role="status"
+        >
+          Acariciame.
+        </div>
+      ) : null}
+
       {congrats ? (
         <div
           className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4"
@@ -405,31 +454,46 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               height: PET_HEIGHT,
               transformOrigin: "bottom center",
             }}
-            aria-label={`${pet.name}. ${petStatusLabel(status, pet.name)} Tocá para elegir mascota. Arrastrá para acariciarla.`}
+            aria-label={`${pet.name}. ${petStatusLabel(status, pet.name)} Un toque la acaricia. Mantené presionado para minimizar o cambiar de mascota.`}
             onPointerDown={(event) => {
-              strokeRef.current = { active: true, moved: false, x: event.clientX };
+              window.clearTimeout(strokeRef.current.timer);
+              const startX = event.clientX;
+              const timer = window.setTimeout(() => {
+                if (!strokeRef.current.active || strokeRef.current.moved) return;
+                strokeRef.current.long = true;
+                setPickerX(posRef.current.x);
+                setPickerOpen(true);
+              }, 520);
+              strokeRef.current = { active: true, moved: false, long: false, x: startX, timer };
             }}
             onPointerMove={(event) => {
-              if (!strokeRef.current.active || status.mood === "dead") return;
-              if (Math.abs(event.clientX - strokeRef.current.x) < 10) return;
+              if (!strokeRef.current.active) return;
+              if (Math.abs(event.clientX - strokeRef.current.x) < 12) return;
               strokeRef.current.moved = true;
-              setSitting(false);
-              setPetting(true);
-              setHearts((count) => (strokeRef.current.moved ? count : count + 1));
+              window.clearTimeout(strokeRef.current.timer);
             }}
             onPointerUp={() => {
-              strokeRef.current.active = false;
-              if (strokeRef.current.moved) {
-                window.setTimeout(() => setPetting(false), 1200);
-              }
+              const press = strokeRef.current;
+              window.clearTimeout(press.timer);
+              press.active = false;
+              if (press.long || press.moved || status.mood === "dead") return;
+              setSitting(false);
+              setPetting(true);
+              setWantsPets(false);
+              setPickerOpen(false);
+              const id = Date.now();
+              setHearts((current) => [...current.slice(-4), { id, dx: (current.length % 3) * 10 - 8 }]);
+              window.setTimeout(() => {
+                setHearts((current) => current.filter((heart) => heart.id !== id));
+              }, 900);
+              window.setTimeout(() => setPetting(false), 700);
             }}
-            onClick={() => {
-              if (strokeRef.current.moved) {
-                strokeRef.current.moved = false;
-                return;
-              }
-              setPickerX(posRef.current.x);
-              setPickerOpen((open) => !open);
+            onPointerCancel={() => {
+              window.clearTimeout(strokeRef.current.timer);
+              strokeRef.current.active = false;
+            }}
+            onClick={(event) => {
+              event.preventDefault();
             }}
           >
             <PetMascot
@@ -447,8 +511,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           </button>
           {status.mood !== "dead" ? (
             <div
-              ref={bowlRef}
-              className="pointer-events-none absolute bottom-1 left-0"
+              className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}
               aria-hidden
             >
               <svg viewBox="0 0 54 28" className="h-7 w-12">
@@ -460,16 +523,16 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               </svg>
             </div>
           ) : null}
-          {petting ? (
+          {hearts.map((heart) => (
             <span
-              key={hearts}
+              key={heart.id}
               className="pet-heart pointer-events-none absolute bottom-16 text-lg"
-              style={{ left: posRef.current.x + 48 }}
+              style={{ left: posRef.current.x + 48 + heart.dx }}
               aria-hidden
             >
               ♥
             </span>
-          ) : null}
+          ))}
           {pickerOpen ? (
             <div
               className="pointer-events-auto absolute bottom-[5.2rem] flex gap-1 rounded-full bg-[var(--panel)]/95 px-2 py-1 shadow-lg ring-1 ring-white/10"

@@ -319,6 +319,17 @@ export const localStore = {
     return { payment, item };
   },
 
+  async deleteMonthItem(monthItemId: string) {
+    const db = await ensureDb();
+    const item = db.month_items.find((entry) => entry.id === monthItemId);
+    if (!item) throw new Error("Item no encontrado");
+    db.payments = db.payments.filter((payment) => payment.month_item_id !== monthItemId);
+    db.month_items = db.month_items.filter((entry) => entry.id !== monthItemId);
+    refreshMonth(db, item.month_id);
+    await saveDb(db);
+    return { ok: true, id: monthItemId };
+  },
+
   async revertPayments(monthItemId: string, paidAmount = 0) {
     const db = await ensureDb();
     const item = db.month_items.find((i) => i.id === monthItemId);

@@ -119,6 +119,23 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     onClose();
   }
 
+  async function deleteDebt() {
+    if (!window.confirm(`¿Eliminar la deuda "${item.name}"?`)) return;
+    setSaving(true);
+    const res = await fetch("/api/month-items", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError("No se pudo eliminar la deuda");
+      return;
+    }
+    onSaved();
+    onClose();
+  }
+
   async function revertPaid() {
     if (Number(item.paid_amount) <= 0) return;
     if (!window.confirm("¿Revertir todos los pagos de esta deuda?")) return;
@@ -385,6 +402,14 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
               className="rounded-lg border border-[var(--warn)]/40 px-4 py-2 text-[var(--warn)] disabled:opacity-40"
             >
               Deshacer pagos
+            </button>
+            <button
+              type="button"
+              disabled={locked}
+              onClick={deleteDebt}
+              className="rounded-lg border border-red-400/40 px-4 py-2 text-red-200 disabled:opacity-40"
+            >
+              Eliminar deuda
             </button>
           </div>
         </form>
