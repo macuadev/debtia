@@ -1,7 +1,10 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import dynamic from "next/dynamic";
 import { DEFAULT_PET_LOOKS, type CatStyle, type PetKind, type PetLook, type PetMood } from "@/lib/pet";
+
+const PetScene = dynamic(() => import("./PetScene").then((mod) => mod.PetScene), { ssr: false });
 
 type Props = {
   kind: PetKind;
@@ -134,6 +137,31 @@ export function PetMascot({
     filter: `${filters} drop-shadow(0 3px 3px rgba(0,0,0,0.35))`.trim(),
   };
   const flip = !begging && facing === "left";
+
+  if (kind === "cat") {
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        className={`relative inline-flex items-end justify-center ${preview ? "h-40 w-52" : "h-[8.4rem] w-[11.2rem]"}`}
+      >
+        <PetScene
+          mood={mood}
+          look={resolvedLook}
+          eating={eating}
+          walking={walking}
+          sitting={sitting}
+          petting={petting}
+          grabbing={grabbing}
+          happy={happy}
+          pleading={begging}
+          facing={facing}
+          preview={preview}
+          label={label}
+        />
+      </span>
+    );
+  }
 
   return (
     <span

@@ -109,7 +109,7 @@ export function PetSettings() {
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex h-32 w-44 items-end justify-center rounded-2xl bg-black/20">
+        <div className="flex h-40 w-52 items-end justify-center rounded-2xl bg-black/20">
           <PetMascot
             kind={kind}
             mood={status?.mood ?? "fed"}

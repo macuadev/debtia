@@ -43,6 +43,8 @@ const FALLBACK: PetStatus = {
 
 const PET_WIDTH = 148;
 const PET_HEIGHT = 108;
+const CAT_WIDTH = 188;
+const CAT_HEIGHT = 142;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -94,6 +96,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const prefs = parsePrefs(useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0"));
   const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind] ?? readPetLook(kind);
+  const petWidth = kind === "cat" ? CAT_WIDTH : PET_WIDTH;
+  const petHeight = kind === "cat" ? CAT_HEIGHT : PET_HEIGHT;
   const navHidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
   const petBottom = navHidden ? "bottom-0" : "bottom-[4.75rem]";
   const [eating, setEating] = useState(false);
@@ -177,10 +181,10 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     const tick = (now: number) => {
       const dt = Math.min(40, now - last);
       last = now;
-      const max = Math.max(16, window.innerWidth - PET_WIDTH - 16);
+      const max = Math.max(16, window.innerWidth - petWidth - 16);
       const next = posRef.current;
       const bowlX = bowlSide === "right" ? window.innerWidth - 72 : 16;
-      const mouthX = next.x + (next.dir === 1 ? PET_WIDTH * 0.72 : PET_WIDTH * 0.18);
+      const mouthX = next.x + (next.dir === 1 ? petWidth * 0.72 : petWidth * 0.18);
       const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 36;
       nearBowlRef.current = closeToBowl;
       setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
@@ -188,7 +192,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       const hungry = feeding || status.mood === "hungry" || status.begging;
       if (!pleading && !eating && !petting && (feeding || !sitting) && !(hungry && closeToBowl)) {
         if (hungry) {
-          const target = bowlSide === "right" ? bowlX - PET_WIDTH * 0.72 : bowlX + 8;
+          const target = bowlSide === "right" ? bowlX - petWidth * 0.72 : bowlX + 8;
           const delta = target - next.x;
           if (Math.abs(delta) > 2) {
             next.dir = delta > 0 ? 1 : -1;
@@ -215,7 +219,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [eating, feeding, kind, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.dueSoon, status.mood]);
+  }, [eating, feeding, kind, petWidth, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.dueSoon, status.mood]);
 
   useEffect(() => {
     if (!prefs.visible || prefs.minimized || status.mood === "dead") {
@@ -500,14 +504,14 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {prefs.visible && !prefs.minimized ? (
-        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-32 ${petBottom}`}>
+        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 ${kind === "cat" ? "h-40" : "h-32"} ${petBottom}`}>
           <button
             ref={petRef}
             type="button"
             className="pointer-events-auto absolute bottom-1 left-0 border-0 bg-transparent p-0"
             style={{
-              width: PET_WIDTH,
-              height: PET_HEIGHT,
+              width: petWidth,
+              height: petHeight,
               transformOrigin: "bottom center",
             }}
             aria-label={`${pet.name}. ${petStatusLabel(status, pet.name)} Un toque la acaricia. Mantené presionado para minimizar o cambiar de mascota.`}
