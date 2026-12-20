@@ -2,11 +2,15 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  DEFAULT_PET_KIND,
+  PET_KIND_EVENT,
+  PET_OPTIONS,
   PET_PREFS_EVENT,
   getPetOption,
   petStatusLabel,
   readPetPrefs,
   readStoredPetKind,
+  savePetKind,
   savePetPrefs,
   type PetPrefs,
   type PetStatus,
@@ -26,6 +30,15 @@ function prefsSnapshot() {
   return `${prefs.visible ? 1 : 0}:${prefs.minimized ? 1 : 0}`;
 }
 
+function subscribeKind(onStoreChange: () => void) {
+  window.addEventListener(PET_KIND_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_KIND_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
 export function PetSettings() {
   const prefsKey = useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0");
   const [visibleFlag, minimizedFlag] = prefsKey.split(":");
@@ -34,7 +47,8 @@ export function PetSettings() {
     minimized: minimizedFlag === "1",
   };
   const [status, setStatus] = useState<PetStatus | null>(null);
-  const pet = getPetOption(readStoredPetKind());
+  const kind = useSyncExternalStore(subscribeKind, readStoredPetKind, () => DEFAULT_PET_KIND);
+  const pet = getPetOption(kind);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,8 +66,26 @@ export function PetSettings() {
   return (
     <div className="space-y-3 rounded-2xl bg-[var(--panel)] p-4 ring-1 ring-white/10">
       <p className="text-sm text-[var(--muted)]">
-        La mascota camina por la pantalla y come cada deuda que pagás. El animal se elige tocándolo.
+        La mascota camina por la pantalla y come cada deuda que pagás. También podés elegirla tocándola.
       </p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Elegir mascota">
+        {PET_OPTIONS.map((option) => {
+          const selected = option.id === kind;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => savePetKind(option.id)}
+              className={`rounded-full px-3 py-1.5 text-sm ${
+                selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+              }`}
+            >
+              <span aria-hidden>{option.emoji}</span> {option.label}
+            </button>
+          );
+        })}
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
