@@ -66,7 +66,6 @@ export type CatStyle = (typeof CAT_STYLES)[number]["id"];
 
 export type PetLook = {
   fur: string;
-  eyes: string;
   catStyle: CatStyle;
 };
 
@@ -83,20 +82,10 @@ export const FUR_SWATCHES = [
   { id: "lila", label: "Lila", value: "#b7a3c9" },
 ] as const;
 
-export const EYE_SWATCHES = [
-  { id: "ambar", label: "Ámbar", value: "#d39a2e" },
-  { id: "verde", label: "Verde", value: "#6f9a45" },
-  { id: "azul", label: "Azul", value: "#4f86b8" },
-  { id: "miel", label: "Miel", value: "#b56a2b" },
-  { id: "cobre", label: "Cobre", value: "#a85a32" },
-  { id: "gris", label: "Gris", value: "#7d8b86" },
-  { id: "oscuro", label: "Oscuro", value: "#2a211c" },
-] as const;
-
 export const DEFAULT_PET_LOOKS: PetLooks = {
-  cat: { fur: "#e39a55", eyes: "#d39a2e", catStyle: "clasico" },
-  dog: { fur: "#c4844c", eyes: "#5c3b24", catStyle: "clasico" },
-  bunny: { fur: "#f3eee8", eyes: "#7a4554", catStyle: "clasico" },
+  cat: { fur: "#e39a55", catStyle: "clasico" },
+  dog: { fur: "#c4844c", catStyle: "clasico" },
+  bunny: { fur: "#f3eee8", catStyle: "clasico" },
 };
 
 export function isCatStyle(value: string | null | undefined): value is CatStyle {
@@ -113,33 +102,6 @@ export function normalizeHex(value: string | null | undefined, fallback: string)
   return fallback;
 }
 
-function hexToRgb(hex: string) {
-  return {
-    r: Number.parseInt(hex.slice(1, 3), 16),
-    g: Number.parseInt(hex.slice(3, 5), 16),
-    b: Number.parseInt(hex.slice(5, 7), 16),
-  };
-}
-
-function clampByte(value: number) {
-  return Math.max(0, Math.min(255, Math.round(value)));
-}
-
-export function mixHex(from: string, to: string, amount: number): string {
-  const a = hexToRgb(normalizeHex(from, "#000000"));
-  const b = hexToRgb(normalizeHex(to, "#000000"));
-  const t = Math.max(0, Math.min(1, amount));
-  const channel = (start: number, end: number) =>
-    clampByte(start + (end - start) * t)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${channel(a.r, b.r)}${channel(a.g, b.g)}${channel(a.b, b.b)}`;
-}
-
-export function shadeHex(hex: string, amount: number): string {
-  return amount >= 0 ? mixHex(hex, "#ffffff", amount) : mixHex(hex, "#1a120e", -amount);
-}
-
 function defaultLook(kind: PetKind): PetLook {
   return { ...DEFAULT_PET_LOOKS[kind] };
 }
@@ -150,7 +112,6 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   const record = value as Partial<PetLook>;
   return {
     fur: normalizeHex(record.fur, fallback.fur),
-    eyes: normalizeHex(record.eyes, fallback.eyes),
     catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
   };
 }

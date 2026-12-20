@@ -5,7 +5,6 @@ import { PetMascot } from "@/components/pet/PetMascot";
 import {
   CAT_STYLES,
   DEFAULT_PET_KIND,
-  EYE_SWATCHES,
   FUR_SWATCHES,
   PET_APPEARANCE_EVENT,
   PET_KIND_EVENT,
@@ -88,7 +87,7 @@ export function PetSettings() {
   return (
     <div className="space-y-4 rounded-2xl bg-[var(--panel)] p-4 ring-1 ring-white/10">
       <p className="text-sm text-[var(--muted)]">
-        La mascota camina por la pantalla y come cada deuda que pagás. El color, los ojos y el estilo se aplican al instante.
+        La mascota camina por la pantalla y come cada deuda que pagás. El color y el estilo se aplican al instante.
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Elegir mascota">
         {PET_OPTIONS.map((option) => {
@@ -120,18 +119,16 @@ export function PetSettings() {
           />
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          <ColorPicker
-            label="Color de la mascota"
-            value={look.fur}
-            swatches={FUR_SWATCHES}
-            onChange={(fur) => savePetLook(kind, { fur })}
-          />
-          <ColorPicker
-            label="Color de los ojos"
-            value={look.eyes}
-            swatches={EYE_SWATCHES}
-            onChange={(eyes) => savePetLook(kind, { eyes })}
-          />
+          {kind !== "cat" || look.catStyle === "clasico" ? (
+            <ColorPicker
+              label="Color de la mascota"
+              value={look.fur}
+              swatches={FUR_SWATCHES}
+              onChange={(fur) => savePetLook(kind, { fur })}
+            />
+          ) : (
+            <p className="text-sm text-[var(--muted)]">El color del pelaje se elige en el estilo Clásico.</p>
+          )}
           {kind === "cat" ? (
             <div>
               <p className="mb-2 text-sm text-[var(--muted)]">Estilo del gatito</p>

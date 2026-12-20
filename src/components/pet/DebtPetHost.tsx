@@ -184,7 +184,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 36;
       nearBowlRef.current = closeToBowl;
       setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
-      const pleading = kind === "cat" && status.dueSoon && !feeding;
+      const pleading = status.dueSoon && !feeding;
       const hungry = feeding || status.mood === "hungry" || status.begging;
       if (!pleading && !eating && !petting && (feeding || !sitting) && !(hungry && closeToBowl)) {
         if (hungry) {
@@ -413,6 +413,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     setPickerOpen(false);
   }
 
+  const pleading = status.dueSoon && !feeding && !eating;
+
   return (
     <>
       {children}
@@ -559,12 +561,12 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               petting={petting}
               grabbing={grabbing}
               happy={status.happy}
-              pleading={kind === "cat" && status.dueSoon && !feeding && !eating}
+              pleading={pleading}
               walking={!eating && !petting && !grabbing && status.mood !== "dead" && (feeding || !sitting)}
-              facing={kind === "cat" && status.dueSoon && !feeding && !eating ? "right" : facing}
+              facing={pleading ? "right" : facing}
             />
           </button>
-          {(status.mood !== "dead" || feeding) && !(kind === "cat" && status.dueSoon && !feeding && !eating) ? (
+          {(status.mood !== "dead" || feeding) && !pleading ? (
             <div
               ref={bowlRef}
               className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}
