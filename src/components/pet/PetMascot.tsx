@@ -598,11 +598,11 @@ function BunnyBody({
       </g>
       <circle cx="136" cy="70" r="20.5" fill={`url(#${uid}-head)`} />
       <ellipse cx="148" cy="76" rx="8" ry="6" fill={palette.belly} opacity="0.85" />
-      <ellipse className="pet-ear" cx="125" cy="31" rx="7.2" ry="27" fill={`url(#${uid}-body)`} />
-      <ellipse className="pet-ear" cx="145" cy="26" rx="7.2" ry="29" fill={`url(#${uid}-body)`} />
-      <ellipse cx="125" cy="33" rx="3.1" ry="18" fill={dead ? "#9a9188" : `url(#${uid}-ear)`} />
-      <ellipse cx="145" cy="28" rx="3.1" ry="20" fill={dead ? "#9a9188" : `url(#${uid}-ear)`} />
-      <path d="M122 18 q3 8 1 16" fill="none" stroke={palette.highlight} strokeWidth="0.8" opacity="0.45" />
+      <ellipse className="pet-ear" cx="125" cy="34" rx="7.2" ry="26" fill={`url(#${uid}-body)`} />
+      <ellipse className="pet-ear" cx="145" cy="30" rx="7.2" ry="27" fill={`url(#${uid}-body)`} />
+      <ellipse cx="125" cy="36" rx="3.1" ry="17" fill={dead ? "#9a9188" : `url(#${uid}-ear)`} />
+      <ellipse cx="145" cy="32" rx="3.1" ry="18" fill={dead ? "#9a9188" : `url(#${uid}-ear)`} />
+      <path d="M122 20 q3 8 1 16" fill="none" stroke={palette.highlight} strokeWidth="0.8" opacity="0.45" />
       <Eye dead={dead} cx={130} cy={68} iris={palette.eyes} uid={uid} />
       <Eye dead={dead} cx={144} cy={68} iris={palette.eyes} uid={uid} />
       <ellipse cx="154" cy="76.5" rx="4.1" ry="2.9" fill={dead ? "#8d847c" : "#e39aaa"} />
