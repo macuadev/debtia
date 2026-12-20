@@ -1,11 +1,21 @@
+import { DisplayNameForm } from "@/components/DisplayNameForm";
 import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { PetSettings } from "@/components/pet/PetSettings";
 import { PrefsForm } from "@/components/PrefsForm";
 import { PushEnable } from "@/components/PushEnable";
+import { getSessionUser, greetingName } from "@/lib/auth/session";
 import { getStore, storageMode } from "@/lib/store";
 
 export default async function AjustesPage() {
   const mode = storageMode();
+  const user = await getSessionUser();
+  let displayName = user?.displayName ?? "";
+  try {
+    const profile = await getStore().getProfile();
+    displayName = greetingName(profile.display_name, user?.email ?? "");
+  } catch (err) {
+    console.error("[ajustes] getProfile", err);
+  }
   let prefs;
   try {
     prefs = await getStore().getPrefs();
@@ -32,6 +42,11 @@ export default async function AjustesPage() {
       <section className="space-y-3">
         <h2 className="font-[family-name:var(--font-display)] text-xl">Importar Excel</h2>
         <ExcelImportButton />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-[family-name:var(--font-display)] text-xl">Saludo</h2>
+        <DisplayNameForm displayName={displayName} />
       </section>
 
       <section className="space-y-3">

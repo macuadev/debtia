@@ -28,6 +28,22 @@ function nameFromEmail(email: string) {
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
 
+export function greetingName(displayName: string | null | undefined, email: string) {
+  const name = displayName?.trim() ?? "";
+  if (name && !name.includes("@") && name.toLowerCase() !== email.trim().toLowerCase()) {
+    return name;
+  }
+  return nameFromEmail(email);
+}
+
+export function normalizeDisplayName(value: string) {
+  const name = value.trim().replace(/\s+/g, " ");
+  if (!name) return { error: "Escribí un nombre." };
+  if (name.length > 40) return { error: "El nombre puede tener hasta 40 caracteres." };
+  if (name.includes("@")) return { error: "Usá un nombre, no un correo." };
+  return { name };
+}
+
 function buildLocalSessionValue(email: string) {
   const payload = Buffer.from(
     JSON.stringify({
@@ -70,13 +86,10 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
       .select("display_name")
       .eq("id", data.user.id)
       .maybeSingle();
-    const displayName =
-      (typeof profile?.display_name === "string" && profile.display_name.trim()) ||
-      nameFromEmail(email);
     return {
       id: data.user.id,
       email,
-      displayName,
+      displayName: greetingName(profile?.display_name, email),
       mode: "supabase",
     };
   }
@@ -100,10 +113,12 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     exp: number;
   };
   if (decoded.exp < Date.now()) return null;
+  const { localStore } = await import("@/lib/store/local");
+  const profile = await localStore.getProfile();
   return {
     id: decoded.id,
     email: decoded.email,
-    displayName: nameFromEmail(decoded.email),
+    displayName: greetingName(profile.display_name, decoded.email),
     mode: "local",
   };
 });

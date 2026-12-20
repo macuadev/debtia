@@ -336,6 +336,35 @@ export const supabaseStore = {
     return updated as MonthItem;
   },
 
+  async getProfile() {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("profiles")
+      .select("id, email, display_name")
+      .eq("id", uid)
+      .maybeSingle();
+    throwIfError(error, "No se pudo leer el perfil");
+    return data ?? { id: uid, email: null, display_name: null };
+  },
+
+  async updateDisplayName(displayName: string) {
+    const uid = await userId();
+    const session = await getSessionUser();
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("profiles")
+      .upsert({
+        id: uid,
+        email: session?.email ?? null,
+        display_name: displayName,
+      })
+      .select("id, email, display_name")
+      .single();
+    throwIfError(error, "No se pudo guardar el nombre");
+    return data;
+  },
+
   async getPrefs(): Promise<NotificationPrefs> {
     const uid = await userId();
     const admin = createAdminClient();

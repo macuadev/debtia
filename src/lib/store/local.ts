@@ -294,6 +294,24 @@ export const localStore = {
     return item;
   },
 
+  async getProfile() {
+    const db = await ensureDb();
+    return db.profiles[0] ?? { id: LOCAL_USER_ID, email: "mauri@local", display_name: null };
+  },
+
+  async updateDisplayName(displayName: string) {
+    const db = await ensureDb();
+    const profile = db.profiles[0] ?? {
+      id: LOCAL_USER_ID,
+      email: "mauri@local",
+      display_name: null,
+    };
+    profile.display_name = displayName;
+    db.profiles[0] = profile;
+    await saveDb(db);
+    return profile;
+  },
+
   async getPrefs(): Promise<NotificationPrefs> {
     const db = await ensureDb();
     return db.notification_prefs[0];

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSyncExternalStore } from "react";
 
 const links = [
   { href: "/", label: "Dashboard" },
@@ -10,9 +11,31 @@ const links = [
   { href: "/ajustes", label: "Ajustes" },
 ];
 
+const NAV_HIDDEN_KEY = "debtia.navHidden";
+const NAV_EVENT = "debtia:nav-hidden";
+
+function subscribeNav(onStoreChange: () => void) {
+  window.addEventListener(NAV_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(NAV_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function navHiddenSnapshot() {
+  return window.localStorage.getItem(NAV_HIDDEN_KEY) === "1";
+}
+
+function saveNavHidden(hidden: boolean) {
+  window.localStorage.setItem(NAV_HIDDEN_KEY, hidden ? "1" : "0");
+  window.dispatchEvent(new Event(NAV_EVENT));
+}
+
 export function AppNav({ userName }: { userName?: string }) {
   const pathname = usePathname();
   const router = useRouter();
+  const hidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -20,8 +43,20 @@ export function AppNav({ userName }: { userName?: string }) {
     router.refresh();
   }
 
+  if (hidden) {
+    return (
+      <button
+        type="button"
+        onClick={() => saveNavHidden(false)}
+        className="fixed right-3 top-3 z-30 rounded-full bg-[var(--panel)]/95 px-3 py-1.5 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10"
+      >
+        Mostrar menú
+      </button>
+    );
+  }
+
   return (
-    <header className="border-b border-[var(--line)] bg-[var(--panel)]/90 backdrop-blur sticky top-0 z-20">
+    <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--panel)]/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <Link href="/" className="font-[family-name:var(--font-display)] text-xl tracking-tight text-[var(--ink)]">
           Debtia
@@ -48,6 +83,13 @@ export function AppNav({ userName }: { userName?: string }) {
               {userName}
             </span>
           ) : null}
+          <button
+            type="button"
+            onClick={() => saveNavHidden(true)}
+            className="rounded-md px-3 py-1.5 text-[var(--muted)] hover:bg-[var(--chip)]"
+          >
+            Ocultar
+          </button>
           <button
             type="button"
             onClick={logout}
