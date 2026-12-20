@@ -9,7 +9,7 @@ import type {
   Payment,
   PushSubscriptionRecord,
 } from "@/lib/types";
-import { monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { daysUntilDue, monthLabel, recalculateMonthTotals } from "@/lib/money";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -284,6 +284,11 @@ export const localStore = {
       unpaidThisMonth: items.filter((item) => Number(item.remaining_amount) > 0).length,
       paymentsThisMonth: db.payments.filter((payment) => ids.has(payment.month_item_id)).length,
       carried,
+      dueSoon: items.some((item) => {
+        if (Number(item.remaining_amount) <= 0) return false;
+        const days = daysUntilDue(item.due_date);
+        return days != null && days <= 5;
+      }),
     };
   },
 

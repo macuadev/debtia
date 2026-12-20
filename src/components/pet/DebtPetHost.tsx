@@ -36,12 +36,13 @@ const FALLBACK: PetStatus = {
   unpaidThisMonth: 0,
   happy: false,
   begging: true,
+  dueSoon: false,
   size: 0.72,
   carried: 0,
 };
 
-const PET_WIDTH = 124;
-const PET_HEIGHT = 86;
+const PET_WIDTH = 136;
+const PET_HEIGHT = 96;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -183,8 +184,9 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 36;
       nearBowlRef.current = closeToBowl;
       setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
+      const pleading = kind === "cat" && status.dueSoon && !feeding;
       const hungry = feeding || status.mood === "hungry" || status.begging;
-      if (!eating && !petting && (feeding || !sitting) && !(hungry && closeToBowl)) {
+      if (!pleading && !eating && !petting && (feeding || !sitting) && !(hungry && closeToBowl)) {
         if (hungry) {
           const target = bowlSide === "right" ? bowlX - PET_WIDTH * 0.72 : bowlX + 8;
           const delta = target - next.x;
@@ -213,7 +215,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [eating, feeding, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood]);
+  }, [eating, feeding, kind, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.dueSoon, status.mood]);
 
   useEffect(() => {
     if (!prefs.visible || prefs.minimized || status.mood === "dead") {
@@ -557,11 +559,12 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               petting={petting}
               grabbing={grabbing}
               happy={status.happy}
+              pleading={kind === "cat" && status.dueSoon && !feeding && !eating}
               walking={!eating && !petting && !grabbing && status.mood !== "dead" && (feeding || !sitting)}
-              facing={facing}
+              facing={kind === "cat" && status.dueSoon && !feeding && !eating ? "right" : facing}
             />
           </button>
-          {status.mood !== "dead" || feeding ? (
+          {(status.mood !== "dead" || feeding) && !(kind === "cat" && status.dueSoon && !feeding && !eating) ? (
             <div
               ref={bowlRef}
               className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}

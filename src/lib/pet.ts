@@ -29,6 +29,7 @@ export type PetStatus = {
   unpaidThisMonth: number;
   happy: boolean;
   begging: boolean;
+  dueSoon: boolean;
   size: number;
   carried: number;
 };
@@ -38,6 +39,7 @@ export type PetCareStats = {
   unpaidThisMonth: number;
   paymentsThisMonth: number;
   carried: number;
+  dueSoon: boolean;
 };
 
 export type PetFeedDetail = {
@@ -270,7 +272,7 @@ export function buildPetStatus(
   lastPaidAt: string | null,
   paymentCount: number,
   today = new Date(),
-  care: PetCareStats = { paidThisMonth: 0, unpaidThisMonth: 0, paymentsThisMonth: 0, carried: 0 },
+  care: PetCareStats = { paidThisMonth: 0, unpaidThisMonth: 0, paymentsThisMonth: 0, carried: 0, dueSoon: false },
 ): PetStatus {
   const base = moodFromLastPayment(lastPaidAt, today);
   const unfedThisMonth = care.paymentsThisMonth <= 0;
@@ -289,6 +291,7 @@ export function buildPetStatus(
     unpaidThisMonth: care.unpaidThisMonth,
     happy,
     begging,
+    dueSoon: mood !== "dead" && care.dueSoon,
     size: petSizeFromPayments(care.paymentsThisMonth),
     carried: care.carried,
   };

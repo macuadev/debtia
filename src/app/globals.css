@@ -135,6 +135,11 @@ input, button, select, textarea {
 .pet-hop { animation: pet-hop 0.56s ease-in-out infinite; }
 .pet-eat { animation: pet-eat 0.45s ease-in-out 3; }
 .pet-sit { transform: translateY(8px); }
+.pet-plead { animation: pet-plead 2.4s ease-in-out infinite; }
+@keyframes pet-plead {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.03); }
+}
 .pet-sit .pet-leg-hip { transform: rotate(62deg); }
 .pet-sit .pet-leg-knee { transform: rotate(48deg); }
 .pet-petted { animation: pet-petted 0.42s ease-in-out 3; }
@@ -166,7 +171,7 @@ input, button, select, textarea {
 .pet-blink { transform-box: fill-box; transform-origin: center; animation: pet-blink 4.2s ease-in-out infinite; }
 .pet-food { animation: pet-food 1.05s ease-in forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-petted, .pet-grab, .pet-heart, .pet-tail, .pet-tail-wag, .pet-blink, .pet-food,
+  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-petted, .pet-grab, .pet-plead, .pet-heart, .pet-tail, .pet-tail-wag, .pet-blink, .pet-food,
   .pet-walk .pet-leg-hip, .pet-walk .pet-leg-knee,
   .pet-hop .pet-leg-hind .pet-leg-hip, .pet-hop .pet-leg-hind .pet-leg-knee,
   .pet-hop .pet-leg-front .pet-leg-hip, .pet-hop .pet-leg-front .pet-leg-knee { animation: none; }

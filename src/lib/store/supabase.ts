@@ -7,7 +7,7 @@ import type {
   NotificationPrefs,
   PushSubscriptionRecord,
 } from "@/lib/types";
-import { monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { daysUntilDue, monthLabel, recalculateMonthTotals } from "@/lib/money";
 import { previousYearMonth } from "@/lib/pet";
 import { getSessionUser } from "@/lib/auth/session";
 
@@ -340,8 +340,8 @@ export const supabaseStore = {
       .eq("month", month)
       .maybeSingle();
     const { data: currentItems } = current
-      ? await admin.from("month_items").select("id, paid_amount, remaining_amount").eq("month_id", current.id)
-      : { data: [] as Pick<MonthItem, "id" | "paid_amount" | "remaining_amount">[] };
+      ? await admin.from("month_items").select("id, paid_amount, remaining_amount, due_date").eq("month_id", current.id)
+      : { data: [] as Pick<MonthItem, "id" | "paid_amount" | "remaining_amount" | "due_date">[] };
     const monthItems = currentItems || [];
     const monthIds = monthItems.map((item) => item.id);
     const { count: paymentsThisMonth } = monthIds.length
@@ -352,6 +352,11 @@ export const supabaseStore = {
       unpaidThisMonth: monthItems.filter((item) => Number(item.remaining_amount) > 0).length,
       paymentsThisMonth: paymentsThisMonth ?? 0,
       carried,
+      dueSoon: monthItems.some((item) => {
+        if (Number(item.remaining_amount) <= 0) return false;
+        const days = daysUntilDue(item.due_date);
+        return days != null && days <= 5;
+      }),
     };
   },
 
