@@ -41,8 +41,8 @@ const FALLBACK: PetStatus = {
   carried: 0,
 };
 
-const PET_WIDTH = 136;
-const PET_HEIGHT = 96;
+const PET_WIDTH = 148;
+const PET_HEIGHT = 108;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -498,7 +498,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {prefs.visible && !prefs.minimized ? (
-        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-28 ${petBottom}`}>
+        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-32 ${petBottom}`}>
           <button
             ref={petRef}
             type="button"
