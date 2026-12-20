@@ -383,7 +383,10 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
         <div
           ref={petAskRef}
           className="pointer-events-none fixed z-30 max-w-[12rem] rounded-2xl bg-[var(--panel)]/95 px-3 py-2 text-xs text-[var(--ink)] shadow-lg ring-1 ring-white/10"
-          style={{ left: 8, bottom: navHidden ? 118 : 194 }}
+          style={{
+            left: 8,
+            bottom: status.begging ? (navHidden ? 156 : 232) : navHidden ? 118 : 194,
+          }}
           role="status"
         >
           Acariciame.
