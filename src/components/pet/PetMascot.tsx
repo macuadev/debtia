@@ -17,6 +17,10 @@ type Props = {
   look?: PetLook;
   eating?: boolean;
   walking?: boolean;
+  sitting?: boolean;
+  petting?: boolean;
+  grabbing?: boolean;
+  happy?: boolean;
   facing?: "left" | "right";
   preview?: boolean;
 };
@@ -39,24 +43,36 @@ export function PetMascot({
   look,
   eating = false,
   walking = false,
+  sitting = false,
+  petting = false,
+  grabbing = false,
+  happy = false,
   facing = "right",
   preview = false,
 }: Props) {
   const uid = useId().replace(/:/g, "");
   const dead = mood === "dead";
   const hungry = mood === "hungry" || mood === "waiting";
-  const moving = walking && !dead && !eating;
+  const moving = walking && !dead && !eating && !sitting && !petting && !grabbing;
   const appearance = look ?? DEFAULT_PET_LOOKS[kind];
   const palette = paletteFor(kind, appearance, dead);
   const motion = dead
     ? "pet-lie"
     : eating
       ? "pet-eat"
-      : moving
-        ? kind === "bunny"
-          ? "pet-hop"
-          : "pet-walk"
-        : "pet-idle";
+      : petting
+        ? "pet-petted"
+        : grabbing
+          ? "pet-grab"
+          : sitting
+            ? "pet-sit"
+            : moving
+              ? kind === "bunny"
+                ? "pet-hop"
+                : "pet-walk"
+              : happy
+          ? "pet-happy"
+          : "pet-idle";
 
   return (
     <span

@@ -8,6 +8,7 @@ import type {
   PushSubscriptionRecord,
 } from "@/lib/types";
 import { monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { previousYearMonth } from "@/lib/pet";
 import { getSessionUser } from "@/lib/auth/session";
 
 async function userId(): Promise<string> {
@@ -259,6 +260,99 @@ export const supabaseStore = {
       .single();
     await refreshMonth(m!.id, uid);
     return data as MonthItem;
+  },
+
+  async getPetCare() {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const prev = previousYearMonth(year, month);
+    const { data: prevMonth } = await admin
+      .from("months")
+      .select("id")
+      .eq("user_id", uid)
+      .eq("year", prev.year)
+      .eq("month", prev.month)
+      .maybeSingle();
+    let carried = 0;
+    if (prevMonth) {
+      const { data: prevItems } = await admin.from("month_items").select("*").eq("month_id", prevMonth.id);
+      const items = (prevItems || []) as MonthItem[];
+      const ids = items.map((item) => item.id);
+      const { count } = ids.length
+        ? await admin.from("payments").select("id", { count: "exact", head: true }).in("month_item_id", ids)
+        : { count: 0 };
+      if (items.length > 0 && !count) {
+        let { data: current } = await admin
+          .from("months")
+          .select("*")
+          .eq("user_id", uid)
+          .eq("year", year)
+          .eq("month", month)
+          .maybeSingle();
+        if (!current) {
+          const inserted = await admin
+            .from("months")
+            .insert({ user_id: uid, year, month, salary: 0, spent: 0, still_to_pay: 0, net_total: 0 })
+            .select("*")
+            .single();
+          throwIfError(inserted.error, "No se pudo crear el mes");
+          current = inserted.data;
+        }
+        const { data: currentItems } = await admin.from("month_items").select("name").eq("month_id", current.id);
+        const names = new Set((currentItems || []).map((item) => String(item.name).trim().toLowerCase()));
+        const copies = items
+          .filter((item) => !(Number(item.remaining_amount) <= 0 && Number(item.paid_amount) > 0))
+          .filter((item) => !names.has(item.name.trim().toLowerCase()))
+          .map((item) => ({
+            user_id: uid,
+            month_id: current.id,
+            debt_id: item.debt_id,
+            name: item.name,
+            kind: item.kind,
+            is_subscription: item.is_subscription,
+            total_amount: item.total_amount,
+            monthly_amount: item.monthly_amount,
+            paid_amount: 0,
+            remaining_amount: item.monthly_amount,
+            next_month_balance: item.next_month_balance,
+            months_remaining: item.months_remaining,
+            emission_date: item.emission_date,
+            due_date: item.due_date,
+            next_due_date: item.next_due_date,
+            icon_url: item.icon_url,
+          }));
+        if (copies.length) {
+          const inserted = await admin.from("month_items").insert(copies);
+          throwIfError(inserted.error, "No se pudieron pasar las deudas al mes siguiente");
+          carried = copies.length;
+          await refreshMonth(current.id, uid);
+        }
+      }
+    }
+    const { data: current } = await admin
+      .from("months")
+      .select("id")
+      .eq("user_id", uid)
+      .eq("year", year)
+      .eq("month", month)
+      .maybeSingle();
+    const { data: currentItems } = current
+      ? await admin.from("month_items").select("id, paid_amount, remaining_amount").eq("month_id", current.id)
+      : { data: [] as Pick<MonthItem, "id" | "paid_amount" | "remaining_amount">[] };
+    const monthItems = currentItems || [];
+    const monthIds = monthItems.map((item) => item.id);
+    const { count: paymentsThisMonth } = monthIds.length
+      ? await admin.from("payments").select("id", { count: "exact", head: true }).in("month_item_id", monthIds)
+      : { count: 0 };
+    return {
+      paidThisMonth: monthItems.filter((item) => Number(item.paid_amount) > 0).length,
+      unpaidThisMonth: monthItems.filter((item) => Number(item.remaining_amount) > 0).length,
+      paymentsThisMonth: paymentsThisMonth ?? 0,
+      carried,
+    };
   },
 
   async getLatestPayment() {

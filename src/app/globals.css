@@ -110,15 +110,36 @@ input, button, select, textarea {
   0%, 92%, 100% { transform: scaleY(1); }
   96% { transform: scaleY(0.08); }
 }
+@keyframes pet-petted {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(2px) rotate(-7deg); }
+  70% { transform: translateY(-1px) rotate(4deg); }
+}
+@keyframes pet-grab {
+  0%, 100% { transform: translateY(2px) rotate(8deg); }
+  50% { transform: translateY(4px) rotate(12deg); }
+}
+@keyframes pet-heart {
+  0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(-50%, -28px) scale(1); opacity: 0; }
+}
 @keyframes pet-food {
   0% { transform: translate(-50%, -50%) scale(1) rotate(-12deg); opacity: 0; }
   12% { opacity: 1; }
   100% { transform: translate(-50%, -50%) scale(0.35) rotate(8deg); opacity: 0.15; }
 }
 .pet-idle { animation: pet-idle 2.2s ease-in-out infinite; }
+.pet-happy { animation: pet-idle 1.1s ease-in-out infinite; }
 .pet-walk { animation: pet-walk 0.72s ease-in-out infinite; }
 .pet-hop { animation: pet-hop 0.56s ease-in-out infinite; }
 .pet-eat { animation: pet-eat 0.45s ease-in-out 3; }
+.pet-sit { transform: translateY(8px); }
+.pet-sit .pet-leg-hip { transform: rotate(62deg); }
+.pet-sit .pet-leg-knee { transform: rotate(48deg); }
+.pet-petted { animation: pet-petted 0.42s ease-in-out 3; }
+.pet-grab { animation: pet-grab 0.7s ease-in-out infinite; }
+.pet-heart { animation: pet-heart 0.9s ease-out forwards; }
 .pet-leg-hip, .pet-leg-knee, .pet-leg-paw { transform-box: view-box; }
 .pet-walk .pet-leg-hip,
 .pet-walk .pet-leg-knee { animation-duration: 0.72s; animation-timing-function: linear; animation-iteration-count: infinite; }
@@ -145,7 +166,7 @@ input, button, select, textarea {
 .pet-blink { transform-box: fill-box; transform-origin: center; animation: pet-blink 4.2s ease-in-out infinite; }
 .pet-food { animation: pet-food 1.05s ease-in forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-tail, .pet-tail-wag, .pet-blink, .pet-food,
+  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-petted, .pet-grab, .pet-heart, .pet-tail, .pet-tail-wag, .pet-blink, .pet-food,
   .pet-walk .pet-leg-hip, .pet-walk .pet-leg-knee,
   .pet-hop .pet-leg-hind .pet-leg-hip, .pet-hop .pet-leg-hind .pet-leg-knee,
   .pet-hop .pet-leg-front .pet-leg-hip, .pet-hop .pet-leg-front .pet-leg-knee { animation: none; }

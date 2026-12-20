@@ -7,6 +7,7 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-  const latest = await getStore().getLatestPayment();
-  return NextResponse.json(buildPetStatus(latest.lastPaidAt, latest.paymentCount));
+  const store = getStore();
+  const [latest, care] = await Promise.all([store.getLatestPayment(), store.getPetCare()]);
+  return NextResponse.json(buildPetStatus(latest.lastPaidAt, latest.paymentCount, new Date(), care));
 }

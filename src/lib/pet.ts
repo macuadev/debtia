@@ -25,6 +25,19 @@ export type PetStatus = {
   lastPaidAt: string | null;
   daysSinceFed: number | null;
   paymentCount: number;
+  paidThisMonth: number;
+  unpaidThisMonth: number;
+  happy: boolean;
+  begging: boolean;
+  size: number;
+  carried: number;
+};
+
+export type PetCareStats = {
+  paidThisMonth: number;
+  unpaidThisMonth: number;
+  paymentsThisMonth: number;
+  carried: number;
 };
 
 export type PetFeedDetail = {
@@ -242,15 +255,42 @@ export function moodFromLastPayment(
   return { mood: "fed", daysSinceFed };
 }
 
+export function previousYearMonth(year: number, month: number) {
+  return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+}
+
+export function petSizeFromPayments(paymentsThisMonth: number) {
+  if (paymentsThisMonth <= 0) return 0.72;
+  return Math.min(1.38, 0.86 + paymentsThisMonth * 0.08);
+}
+
 export function buildPetStatus(
   lastPaidAt: string | null,
   paymentCount: number,
   today = new Date(),
+  care: PetCareStats = { paidThisMonth: 0, unpaidThisMonth: 0, paymentsThisMonth: 0, carried: 0 },
 ): PetStatus {
+  const base = moodFromLastPayment(lastPaidAt, today);
+  const unfedThisMonth = care.paymentsThisMonth <= 0;
+  const mood: PetMood =
+    base.mood === "dead"
+      ? "dead"
+      : unfedThisMonth || care.unpaidThisMonth >= 3
+        ? "hungry"
+        : base.mood;
+  const happy = !unfedThisMonth && care.unpaidThisMonth === 0 && care.paidThisMonth > 0;
+  const begging = mood !== "dead" && (unfedThisMonth || care.unpaidThisMonth >= 3);
   return {
     lastPaidAt,
     paymentCount,
-    ...moodFromLastPayment(lastPaidAt, today),
+    daysSinceFed: base.daysSinceFed,
+    mood,
+    paidThisMonth: care.paidThisMonth,
+    unpaidThisMonth: care.unpaidThisMonth,
+    happy,
+    begging,
+    size: petSizeFromPayments(care.paymentsThisMonth),
+    carried: care.carried,
   };
 }
 
@@ -262,6 +302,12 @@ export function feedDebtPet(detail: PetFeedDetail = {}) {
 export function petStatusLabel(status: PetStatus, petName: string): string {
   if (status.mood === "dead") {
     return `${petName} se murió de hambre. Pagá una deuda para revivirlo.`;
+  }
+  if (status.begging) {
+    return `${petName} pide comida. Tiene hambre y quiere que pagues una deuda.`;
+  }
+  if (status.happy) {
+    return `${petName} está contento. Este mes ya se comió ${status.paidThisMonth} deudas.`;
   }
   if (status.mood === "hungry") {
     return `${petName} tiene hambre. Lleva ${status.daysSinceFed} días sin comer deudas.`;

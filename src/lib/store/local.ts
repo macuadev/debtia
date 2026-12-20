@@ -239,6 +239,54 @@ export const localStore = {
     return item;
   },
 
+  async getPetCare() {
+    const db = await ensureDb();
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const prev = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+    const prevMonth = db.months.find((item) => item.year === prev.year && item.month === prev.month);
+    let carried = 0;
+    if (prevMonth) {
+      const prevItems = db.month_items.filter((item) => item.month_id === prevMonth.id);
+      const prevIds = new Set(prevItems.map((item) => item.id));
+      const prevPayments = db.payments.filter((payment) => prevIds.has(payment.month_item_id));
+      if (prevItems.length > 0 && prevPayments.length === 0) {
+        const current = getOrCreateMonth(db, year, month);
+        const names = new Set(
+          db.month_items
+            .filter((item) => item.month_id === current.id)
+            .map((item) => item.name.trim().toLowerCase()),
+        );
+        for (const item of prevItems) {
+          if (Number(item.remaining_amount) <= 0 && Number(item.paid_amount) > 0) continue;
+          const key = item.name.trim().toLowerCase();
+          if (names.has(key)) continue;
+          db.month_items.push({
+            ...item,
+            id: uid(),
+            month_id: current.id,
+            paid_amount: 0,
+            remaining_amount: Number(item.monthly_amount),
+          });
+          names.add(key);
+          carried += 1;
+        }
+        if (carried) refreshMonth(db, current.id);
+        await saveDb(db);
+      }
+    }
+    const current = db.months.find((item) => item.year === year && item.month === month);
+    const items = current ? db.month_items.filter((item) => item.month_id === current.id) : [];
+    const ids = new Set(items.map((item) => item.id));
+    return {
+      paidThisMonth: items.filter((item) => Number(item.paid_amount) > 0).length,
+      unpaidThisMonth: items.filter((item) => Number(item.remaining_amount) > 0).length,
+      paymentsThisMonth: db.payments.filter((payment) => ids.has(payment.month_item_id)).length,
+      carried,
+    };
+  },
+
   async getLatestPayment() {
     const db = await ensureDb();
     const dates = db.payments

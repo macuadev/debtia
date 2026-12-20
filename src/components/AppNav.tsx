@@ -5,11 +5,72 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 const links = [
-  { href: "/", label: "Dashboard" },
-  { href: "/deudas", label: "Deudas" },
-  { href: "/historial", label: "Historial" },
-  { href: "/ajustes", label: "Ajustes" },
-];
+  { href: "/", label: "Dashboard", icon: "home" },
+  { href: "/deudas", label: "Deudas", icon: "card" },
+  { href: "/historial", label: "Historial", icon: "clock" },
+  { href: "/ajustes", label: "Ajustes", icon: "gear" },
+] as const;
+
+function NavIcon({ name }: { name: "home" | "card" | "clock" | "gear" | "eye" | "eye-off" }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    className: "h-6 w-6",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  if (name === "home") {
+    return (
+      <svg {...common}>
+        <path d="M4 11.5 12 4l8 7.5" />
+        <path d="M6.5 10.5V20h11v-9.5" />
+      </svg>
+    );
+  }
+  if (name === "card") {
+    return (
+      <svg {...common}>
+        <rect x="3" y="6" width="18" height="12" rx="2" />
+        <path d="M3 10h18" />
+        <path d="M7 14h4" />
+      </svg>
+    );
+  }
+  if (name === "clock") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 8v4.5l3 1.5" />
+      </svg>
+    );
+  }
+  if (name === "gear") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.8l1.6 1.6M17.6 15.6l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.2l1.6-1.6M17.6 8.4l1.6-1.6" />
+      </svg>
+    );
+  }
+  if (name === "eye-off") {
+    return (
+      <svg {...common}>
+        <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
+        <circle cx="12" cy="12" r="2.4" />
+        <path d="M4 20 20 4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
+      <circle cx="12" cy="12" r="2.4" />
+    </svg>
+  );
+}
 
 export const NAV_HIDDEN_KEY = "debtia.navHidden";
 export const NAV_EVENT = "debtia:nav-hidden";
@@ -71,9 +132,11 @@ export function AppNav({ userName }: { userName?: string }) {
         <button
           type="button"
           onClick={() => saveNavHidden(false)}
-          className="fixed bottom-28 right-3 z-40 rounded-full bg-[var(--panel)]/95 px-3 py-1.5 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10"
+          aria-label="Mostrar menú"
+          title="Mostrar menú"
+          className="fixed bottom-28 right-3 z-40 rounded-full bg-[var(--panel)]/95 p-2 text-[var(--ink)] shadow-lg ring-1 ring-white/10"
         >
-          Mostrar menú
+          <NavIcon name="eye" />
         </button>
       ) : (
         <nav
@@ -87,22 +150,26 @@ export function AppNav({ userName }: { userName?: string }) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex min-h-12 items-center justify-center rounded-xl px-1 text-center text-xs sm:text-sm ${
+                  aria-label={link.label}
+                  title={link.label}
+                  className={`flex min-h-12 items-center justify-center rounded-xl px-1 ${
                     active
-                      ? "bg-[var(--accent)] font-medium text-white"
+                      ? "bg-[var(--accent)] text-white"
                       : "text-[var(--muted)] hover:bg-[var(--chip)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {link.label}
+                  <NavIcon name={link.icon} />
                 </Link>
               );
             })}
             <button
               type="button"
               onClick={() => saveNavHidden(true)}
-              className="flex min-h-12 shrink-0 items-center justify-center rounded-xl px-3 text-xs text-[var(--muted)] hover:bg-[var(--chip)] sm:text-sm"
+              aria-label="Ocultar"
+              title="Ocultar"
+              className="flex min-h-12 shrink-0 items-center justify-center rounded-xl px-3 text-[var(--muted)] hover:bg-[var(--chip)]"
             >
-              Ocultar
+              <NavIcon name="eye" />
             </button>
           </div>
         </nav>

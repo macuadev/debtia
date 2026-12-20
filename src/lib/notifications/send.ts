@@ -108,6 +108,23 @@ async function runLocalReminders() {
     results.push({ type: "due", count: dueItems.length });
   }
 
+  const unpaidNow = await store.listUnpaidWithoutPaidLoaded();
+  if (unpaidNow.length) {
+    const petName = "La mascota";
+    const title = `${petName} tiene hambre`;
+    const body = `Hay ${unpaidNow.length} deuda(s) sin pagar. Pagá una para alimentarla.`;
+    const html = `
+      <h2>${title}</h2>
+      <p>${body}</p>
+      <ul>${unpaidNow.map(itemLine).join("")}</ul>
+      <p><a href="${getAppUrl()}/deudas">Abrir Debtia</a></p>
+    `;
+    await notifyBundle(prefs, emailTo, subs, title, body, html, "pet_hungry", (c, k, p) =>
+      store.logNotification(c, k, p),
+    );
+    results.push({ type: "pet_hungry", count: unpaidNow.length });
+  }
+
   if (new Date().getDay() === 1 && prefs.weekly_unpaid_reminder) {
     const unpaid = await store.listUnpaidWithoutPaidLoaded();
     if (unpaid.length) {
@@ -185,6 +202,46 @@ async function runSupabaseReminders() {
         log,
       );
       results.push({ type: "due", count: dueItems.length, user_id: prefs.user_id });
+    }
+
+    {
+      const year = today.getFullYear();
+      const month = today.getMonth() + 1;
+      const { data: hungryMonth } = await admin
+        .from("months")
+        .select("id")
+        .eq("user_id", prefs.user_id)
+        .eq("year", year)
+        .eq("month", month)
+        .maybeSingle();
+      if (hungryMonth) {
+        const { data: unpaidHungry } = await admin
+          .from("month_items")
+          .select("*")
+          .eq("month_id", hungryMonth.id)
+          .gt("remaining_amount", 0);
+        if (unpaidHungry?.length) {
+          const title = "La mascota tiene hambre";
+          const body = `Hay ${unpaidHungry.length} deuda(s) sin pagar. Pagá una para alimentarla.`;
+          const html = `
+            <h2>${title}</h2>
+            <p>${body}</p>
+            <ul>${(unpaidHungry as MonthItem[]).map(itemLine).join("")}</ul>
+            <p><a href="${getAppUrl()}/deudas">Abrir Debtia</a></p>
+          `;
+          await notifyBundle(
+            prefs,
+            emailTo,
+            (subs || []) as PushSubscriptionRecord[],
+            title,
+            body,
+            html,
+            "pet_hungry",
+            log,
+          );
+          results.push({ type: "pet_hungry", count: unpaidHungry.length, user_id: prefs.user_id });
+        }
+      }
     }
 
     if (new Date().getDay() === 1 && prefs.weekly_unpaid_reminder) {
