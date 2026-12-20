@@ -42,6 +42,8 @@ export type PetCareStats = {
 
 export type PetFeedDetail = {
   debtName?: string;
+  originX?: number;
+  originY?: number;
 };
 
 export type PetPrefs = {
@@ -272,14 +274,12 @@ export function buildPetStatus(
 ): PetStatus {
   const base = moodFromLastPayment(lastPaidAt, today);
   const unfedThisMonth = care.paymentsThisMonth <= 0;
+  const fedToday = base.daysSinceFed === 0 && base.mood !== "dead";
+  const needsCare = unfedThisMonth || care.unpaidThisMonth >= 3;
   const mood: PetMood =
-    base.mood === "dead"
-      ? "dead"
-      : unfedThisMonth || care.unpaidThisMonth >= 3
-        ? "hungry"
-        : base.mood;
+    base.mood === "dead" ? "dead" : fedToday ? "fed" : needsCare ? "hungry" : base.mood;
   const happy = !unfedThisMonth && care.unpaidThisMonth === 0 && care.paidThisMonth > 0;
-  const begging = mood !== "dead" && (unfedThisMonth || care.unpaidThisMonth >= 3);
+  const begging = mood !== "dead" && !fedToday && needsCare;
   return {
     lastPaidAt,
     paymentCount,
@@ -297,6 +297,15 @@ export function buildPetStatus(
 export function feedDebtPet(detail: PetFeedDetail = {}) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<PetFeedDetail>(PET_FEED_EVENT, { detail }));
+}
+
+export function feedOrigin(element: HTMLElement | null | undefined): Pick<PetFeedDetail, "originX" | "originY"> {
+  if (!element) return {};
+  const rect = element.getBoundingClientRect();
+  return {
+    originX: rect.left + rect.width / 2,
+    originY: rect.top + rect.height / 2,
+  };
 }
 
 export function petStatusLabel(status: PetStatus, petName: string): string {
