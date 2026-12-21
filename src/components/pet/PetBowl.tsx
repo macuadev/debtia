@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { BOWL_ART_HEIGHT, BOWL_ART_WIDTH, loadBowlDrawing, paintBowlArt } from "@/lib/bowl-art";
 import { DEFAULT_BOWL_LOOK, type BowlLook } from "@/lib/pet";
 
 function shade(hex: string, amount: number) {
@@ -32,7 +33,77 @@ function addKibble(group: THREE.Group) {
   }
 }
 
-export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK) {
+function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void) {
+  if (!look.name && !look.drawing) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = BOWL_ART_WIDTH;
+  canvas.height = BOWL_ART_HEIGHT;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    transparent: true,
+    roughness: 0.36,
+    metalness: 0.02,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const profile = [
+    new THREE.Vector2(0.048, 0.012),
+    new THREE.Vector2(0.058, 0.02),
+    new THREE.Vector2(0.074, 0.03),
+    new THREE.Vector2(0.083, 0.042),
+    new THREE.Vector2(0.0865, 0.053),
+  ];
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), material);
+  // Lathe u=0 faces +Z. The name is painted at the canvas center, so turn the
+  // shell until that center faces the camera. A negative X scale keeps the
+  // letters readable from outside instead of mirrored.
+  mesh.rotation.y = Math.PI;
+  mesh.scale.x = -1;
+  mesh.renderOrder = 1;
+  group.add(mesh);
+
+  let cancelled = false;
+  const paint = (drawing?: CanvasImageSource | null) => {
+    if (cancelled) return;
+    paintBowlArt(canvas, look, drawing);
+    texture.needsUpdate = true;
+    onReady?.();
+  };
+  paint();
+  void Promise.all([loadBowlDrawing(look.drawing), document.fonts?.ready ?? Promise.resolve()]).then(([drawing]) => {
+    paint(drawing);
+  });
+  group.userData.cancelBowlArt = () => {
+    cancelled = true;
+  };
+}
+
+export function bowlLookKey(look: BowlLook) {
+  return `${look.color}|${look.letterColor}|${look.name}|${look.drawing}`;
+}
+
+export function disposeBowlObject(root: THREE.Object3D) {
+  root.traverse((obj) => {
+    const group = obj as THREE.Group;
+    if (typeof group.userData?.cancelBowlArt === "function") group.userData.cancelBowlArt();
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    const material = mesh.material;
+    const disposeMaterial = (item: THREE.Material) => {
+      const mapped = item as THREE.MeshStandardMaterial;
+      mapped.map?.dispose();
+      item.dispose();
+    };
+    if (Array.isArray(material)) material.forEach(disposeMaterial);
+    else disposeMaterial(material);
+  });
+}
+
+export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK, onReady?: () => void) {
   const group = new THREE.Group();
   const ceramic = new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.32, metalness: 0.05 });
   const lip = new THREE.MeshStandardMaterial({ color: shade(look.color, -0.12), roughness: 0.4, metalness: 0.04 });
@@ -64,6 +135,7 @@ export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK)
   well.rotation.x = -Math.PI / 2;
   well.position.y = 0.028;
   group.add(well);
+  addBowlArt(group, look, onReady);
 
   if (filled) addKibble(group);
   return group;
@@ -79,7 +151,7 @@ export function PetBowl({
   look?: BowlLook;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const lookKey = `${look.color}|${look.letterColor}|${look.name}`;
+  const lookKey = bowlLookKey(look);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -94,13 +166,17 @@ export function PetBowl({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 4);
-    camera.position.set(0.12, 0.15, 0.18);
-    camera.lookAt(0, 0.034, 0);
+    camera.position.set(0, 0.042, 0.21);
+    camera.lookAt(0, 0.028, 0);
     scene.add(new THREE.HemisphereLight("#fff6ea", "#3a2a22", 1.3));
     const key = new THREE.DirectionalLight("#fff1dc", 2.1);
     key.position.set(0.4, 0.8, 0.5);
     scene.add(key);
-    const bowl = makePetBowl(filled, look);
+    let disposed = false;
+    const render = () => {
+      if (!disposed) renderer.render(scene, camera);
+    };
+    const bowl = makePetBowl(filled, look, render);
     scene.add(bowl);
     const resize = () => {
       const width = canvas.clientWidth || 48;
@@ -108,24 +184,15 @@ export function PetBowl({
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
+      render();
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     return () => {
+      disposed = true;
       observer.disconnect();
-      scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.geometry.dispose();
-        const material = mesh.material;
-        const disposeMaterial = (item: THREE.Material) => {
-          item.dispose();
-        };
-        if (Array.isArray(material)) material.forEach(disposeMaterial);
-        else disposeMaterial(material);
-      });
+      disposeBowlObject(scene);
       renderer.dispose();
     };
     // lookKey captures the bowl appearance fields used to rebuild the scene.
@@ -134,12 +201,12 @@ export function PetBowl({
 
   return (
     <span className="inline-flex flex-col items-center">
-      <canvas ref={canvasRef} className="h-14 w-24" aria-hidden />
-      {look.name ? (
-        <span className="mt-0.5 max-w-24 truncate text-center text-[11px] font-semibold leading-none" style={{ color: look.letterColor }}>
-          {look.name}
-        </span>
-      ) : null}
+      <canvas
+        ref={canvasRef}
+        className={compact ? "h-36 w-56" : "h-24 w-40"}
+        aria-hidden
+      />
+      <span className="sr-only">{look.name ? `Platito de ${look.name}` : "Platito"}</span>
     </span>
   );
 }

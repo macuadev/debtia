@@ -14,7 +14,7 @@ import {
   type PetMood,
   type PetPattern,
 } from "@/lib/pet";
-import { makePetBowl } from "@/components/pet/PetBowl";
+import { bowlLookKey, disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
 
 export type PetGroom = "lick" | "scratch";
 
@@ -506,6 +506,7 @@ export function PetScene(props: PetSceneProps) {
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
   const tapRef = useRef(0);
   const look = props.look ?? DEFAULT_PET_LOOKS.cat;
+  const bowlAppearance = props.bowlLook ? bowlLookKey(props.bowlLook) : "";
 
   useEffect(() => {
     propsRef.current = props;
@@ -568,7 +569,7 @@ export function PetScene(props: PetSceneProps) {
     let root: THREE.Object3D | null = null;
     const actions = new Map<string, THREE.AnimationAction>();
     const kind = props.kind ?? "cat";
-    let lookCenter = new THREE.Vector3(0, 0.4, 0);
+    const lookCenter = new THREE.Vector3(0, 0.4, 0);
     let fitDist = 2.85;
     const frameModel = () => {
       if (!root) return;
@@ -937,17 +938,10 @@ export function PetScene(props: PetSceneProps) {
       canvas.removeEventListener("pointercancel", endDrag);
       canvas.removeEventListener("dblclick", onDoubleClick);
       mixer?.stopAllAction();
-      scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.geometry.dispose();
-        const material = mesh.material;
-        if (Array.isArray(material)) material.forEach((item) => item.dispose());
-        else material.dispose();
-      });
+      disposeBowlObject(scene);
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood, props.bowlLook?.color, props.bowlLook?.letterColor, props.bowlLook?.name]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood, bowlAppearance]);
 
   return (
     <canvas

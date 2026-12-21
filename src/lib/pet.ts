@@ -21,6 +21,7 @@ export const PET_CONGRATS_MS = 8000;
 export const PET_EAT_MS = 3200;
 export const PET_NAME_MAX = 20;
 export const BOWL_NAME_MAX = 12;
+export const BOWL_DRAWING_MAX = 280_000;
 export const PET_SCALE_MIN = 0.42;
 export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
@@ -122,12 +123,14 @@ export type BowlLook = {
   color: string;
   letterColor: string;
   name: string;
+  drawing: string;
 };
 
 export const DEFAULT_BOWL_LOOK: BowlLook = {
   color: "#f3eee6",
   letterColor: "#6a3d28",
   name: "",
+  drawing: "",
 };
 
 export const BOWL_SWATCHES = [
@@ -349,6 +352,13 @@ export function normalizeBowlName(value: string | null | undefined) {
     .slice(0, BOWL_NAME_MAX);
 }
 
+export function normalizeBowlDrawing(value: unknown) {
+  if (typeof value !== "string" || !value) return "";
+  if (!value.startsWith("data:image/png;base64,")) return "";
+  if (value.length > BOWL_DRAWING_MAX) return "";
+  return value;
+}
+
 export function readBowlLook(): BowlLook {
   if (typeof window === "undefined") return { ...DEFAULT_BOWL_LOOK };
   try {
@@ -359,6 +369,7 @@ export function readBowlLook(): BowlLook {
       color: normalizeHex(parsed.color, DEFAULT_BOWL_LOOK.color),
       letterColor: normalizeHex(parsed.letterColor, DEFAULT_BOWL_LOOK.letterColor),
       name: normalizeBowlName(parsed.name),
+      drawing: normalizeBowlDrawing(parsed.drawing),
     };
   } catch {
     return { ...DEFAULT_BOWL_LOOK };
@@ -380,6 +391,12 @@ export function saveBowlLook(patch: Partial<BowlLook>) {
     color: normalizeHex(patch.color ?? current.color, DEFAULT_BOWL_LOOK.color),
     letterColor: normalizeHex(patch.letterColor ?? current.letterColor, DEFAULT_BOWL_LOOK.letterColor),
     name: normalizeBowlName(patch.name ?? current.name),
+    drawing:
+      patch.drawing === undefined
+        ? current.drawing
+        : patch.drawing === ""
+          ? ""
+          : normalizeBowlDrawing(patch.drawing) || current.drawing,
   };
   window.localStorage.setItem(PET_BOWL_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent<BowlLook>(PET_BOWL_EVENT, { detail: next }));
