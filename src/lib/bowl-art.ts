@@ -3,7 +3,7 @@ import type { BowlLook } from "@/lib/pet";
 export const BOWL_ART_WIDTH = 512;
 export const BOWL_ART_HEIGHT = 192;
 export const BOWL_BRUSH_SIZE = 10;
-export const BOWL_HEART_SIZE = 34;
+export const BOWL_HEART_SIZE = 42;
 
 export function bowlFontFamily() {
   if (typeof document === "undefined") return "Georgia, serif";
@@ -61,9 +61,9 @@ export function paintBowlName(ctx: CanvasRenderingContext2D, look: Pick<BowlLook
   ctx.lineJoin = "round";
   ctx.lineWidth = 8;
   ctx.strokeStyle = contrastStroke(look.letterColor);
-  ctx.strokeText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.42);
+  ctx.strokeText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.48);
   ctx.fillStyle = look.letterColor;
-  ctx.fillText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.42);
+  ctx.fillText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.48);
 }
 
 export function paintBowlArt(

@@ -50,10 +50,11 @@ function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void) {
     side: THREE.DoubleSide,
   });
   const profile = [
-    new THREE.Vector2(0.058, 0.018),
-    new THREE.Vector2(0.073, 0.028),
+    new THREE.Vector2(0.048, 0.012),
+    new THREE.Vector2(0.058, 0.02),
+    new THREE.Vector2(0.074, 0.03),
     new THREE.Vector2(0.083, 0.042),
-    new THREE.Vector2(0.086, 0.052),
+    new THREE.Vector2(0.0865, 0.053),
   ];
   const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), material);
   // Lathe u=0 faces +Z. The name is painted at the canvas center, so turn the
@@ -165,8 +166,8 @@ export function PetBowl({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 4);
-    camera.position.set(0, 0.055, 0.23);
-    camera.lookAt(0, 0.03, 0);
+    camera.position.set(0, 0.042, 0.21);
+    camera.lookAt(0, 0.028, 0);
     scene.add(new THREE.HemisphereLight("#fff6ea", "#3a2a22", 1.3));
     const key = new THREE.DirectionalLight("#fff1dc", 2.1);
     key.position.set(0.4, 0.8, 0.5);
@@ -202,7 +203,7 @@ export function PetBowl({
     <span className="inline-flex flex-col items-center">
       <canvas
         ref={canvasRef}
-        className={compact ? "h-32 w-52" : "h-20 w-36"}
+        className={compact ? "h-36 w-56" : "h-24 w-40"}
         aria-hidden
       />
       <span className="sr-only">{look.name ? `Platito de ${look.name}` : "Platito"}</span>
