@@ -81,9 +81,31 @@ export const CAT_STYLES = [
 
 export type CatStyle = (typeof CAT_STYLES)[number]["id"];
 
+export const PET_PATTERNS = [
+  { id: "liso", label: "Liso" },
+  { id: "manchas", label: "Manchas" },
+  { id: "puntos", label: "Puntos" },
+  { id: "bicolor", label: "Bicolor" },
+  { id: "tricolor", label: "Tricolor" },
+  { id: "rayas", label: "Rayas" },
+  { id: "carey", label: "Carey" },
+] as const;
+
+export type PetPattern = (typeof PET_PATTERNS)[number]["id"];
+
+export const DOG_BREEDS = [
+  { id: "labrador", label: "Labrador" },
+  { id: "golden", label: "Golden" },
+  { id: "salchicha", label: "Salchicha" },
+] as const;
+
+export type DogBreed = (typeof DOG_BREEDS)[number]["id"];
+
 export type PetLook = {
   fur: string;
   catStyle: CatStyle;
+  pattern: PetPattern;
+  dogBreed: DogBreed;
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
@@ -100,13 +122,21 @@ export const FUR_SWATCHES = [
 ] as const;
 
 export const DEFAULT_PET_LOOKS: PetLooks = {
-  cat: { fur: "#e39a55", catStyle: "clasico" },
-  dog: { fur: "#c4844c", catStyle: "clasico" },
-  bunny: { fur: "#f3eee8", catStyle: "clasico" },
+  cat: { fur: "#e39a55", catStyle: "clasico", pattern: "liso", dogBreed: "labrador" },
+  dog: { fur: "#c4844c", catStyle: "clasico", pattern: "liso", dogBreed: "labrador" },
+  bunny: { fur: "#f3eee8", catStyle: "clasico", pattern: "liso", dogBreed: "labrador" },
 };
 
 export function isCatStyle(value: string | null | undefined): value is CatStyle {
   return CAT_STYLES.some((style) => style.id === value);
+}
+
+export function isPetPattern(value: string | null | undefined): value is PetPattern {
+  return PET_PATTERNS.some((pattern) => pattern.id === value);
+}
+
+export function isDogBreed(value: string | null | undefined): value is DogBreed {
+  return DOG_BREEDS.some((breed) => breed.id === value);
 }
 
 export function normalizeHex(value: string | null | undefined, fallback: string): string {
@@ -130,6 +160,8 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   return {
     fur: normalizeHex(record.fur, fallback.fur),
     catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
+    pattern: isPetPattern(record.pattern) ? record.pattern : fallback.pattern,
+    dogBreed: isDogBreed(record.dogBreed) ? record.dogBreed : fallback.dogBreed,
   };
 }
 
@@ -332,8 +364,8 @@ export function previousYearMonth(year: number, month: number) {
 }
 
 export function petSizeFromPayments(paymentsThisMonth: number) {
-  if (paymentsThisMonth <= 0) return 0.72;
-  return Math.min(1.38, 0.86 + paymentsThisMonth * 0.08);
+  if (paymentsThisMonth <= 0) return 0.92;
+  return Math.min(1.38, 0.96 + paymentsThisMonth * 0.08);
 }
 
 export function buildPetStatus(

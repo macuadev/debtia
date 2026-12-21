@@ -3,12 +3,21 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DEFAULT_PET_LOOKS, type CatStyle, type PetLook, type PetMood } from "@/lib/pet";
+import {
+  DEFAULT_PET_LOOKS,
+  type CatStyle,
+  type DogBreed,
+  type PetKind,
+  type PetLook,
+  type PetMood,
+  type PetPattern,
+} from "@/lib/pet";
 import { makePetBowl } from "@/components/pet/PetBowl";
 
 export type PetGroom = "lick" | "scratch";
 
 export type PetSceneProps = {
+  kind?: PetKind;
   mood: PetMood;
   look?: PetLook;
   eating?: boolean;
@@ -27,7 +36,7 @@ export type PetSceneProps = {
   label: string;
 };
 
-type ClipName = "walk" | "run" | "idle" | "sleep" | "act-cute";
+type ClipName = "walk" | "run" | "idle" | "sleep" | "act-cute" | "eat";
 type Overlay = "none" | "sniff" | "eat" | "pain" | "paw" | "getup" | "sit" | "pet" | "lick" | "scratch" | "look" | "beg";
 
 type Drive = {
@@ -74,7 +83,10 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
   if (dead) return { clip: "sleep", overlay: "none", facing: side, dead: true };
   if (props.petting) return { clip: "idle", overlay: "pet", facing: "user", dead: false };
   if (props.pleading) return { clip: "idle", overlay: "beg", facing: "user", dead: false };
-  if (props.eating) return { clip: "idle", overlay: "eat", facing: side, dead: false };
+  if (props.eating) {
+    const posed = (props.kind ?? "cat") === "cat";
+    return { clip: posed ? "idle" : "eat", overlay: posed ? "eat" : "none", facing: side, dead: false };
+  }
   if ((props.feeding || props.walking) && !props.grabbing && !props.grooming) {
     return {
       clip: "walk",
@@ -95,26 +107,192 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
   return { clip: "idle", overlay: "none", facing: side, dead: false };
 }
 
-function applyTint(root: THREE.Object3D, look: PetLook, dead: boolean) {
-  const customFur = look.fur.toLowerCase() !== DEFAULT_PET_LOOKS.cat.fur.toLowerCase();
-  const tint = dead ? "#8d8680" : (STYLE_TINT[look.catStyle] ?? (customFur ? look.fur : "#ffffff"));
+const PATTERN_INDEX: Record<PetPattern, number> = {
+  liso: 0,
+  manchas: 1,
+  puntos: 2,
+  bicolor: 3,
+  tricolor: 4,
+  rayas: 5,
+  carey: 6,
+};
+
+function underNamed(obj: THREE.Object3D, name: string) {
+  let node: THREE.Object3D | null = obj;
+  while (node) {
+    if (node.name === name) return true;
+    node = node.parent;
+  }
+  return false;
+}
+
+function visibleBounds(root: THREE.Object3D) {
+  const box = new THREE.Box3();
+  root.updateWorldMatrix(true, true);
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const material of materials) {
-      const std = material as THREE.MeshStandardMaterial;
-      if (!std.color) continue;
+    if (!mesh.isMesh || !mesh.geometry || underNamed(mesh, "beg-eyes")) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    if (!mesh.geometry.boundingBox || mesh.geometry.boundingBox.isEmpty()) return;
+    box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+  });
+  return box;
+}
+
+function placeModel(root: THREE.Object3D) {
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(1);
+  root.updateMatrixWorld(true);
+  let box = visibleBounds(root);
+  const height = Math.max(box.getSize(new THREE.Vector3()).y, 0.001);
+  root.scale.setScalar(0.86 / height);
+  root.updateMatrixWorld(true);
+  box = visibleBounds(root);
+  const center = box.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y -= box.min.y;
+  root.updateMatrixWorld(true);
+}
+
+function modelUrl(kind: PetKind, breed: DogBreed) {
+  if (kind === "dog") return `/pets/models/dog-${breed}.glb`;
+  if (kind === "bunny") return "/pets/models/rabbit.glb";
+  return "/pets/models/cat.glb";
+}
+
+function resolveClip(kind: PetKind, clip: ClipName, available: Map<string, THREE.AnimationAction>) {
+  const aliases: Record<PetKind, Record<ClipName, string[]>> = {
+    cat: {
+      walk: ["walk"],
+      run: ["run"],
+      idle: ["idle"],
+      sleep: ["sleep"],
+      "act-cute": ["act-cute"],
+      eat: ["idle"],
+    },
+    dog: {
+      walk: ["walk"],
+      run: ["run"],
+      idle: ["idle"],
+      sleep: ["idle"],
+      "act-cute": ["wag-tail", "sit", "idle"],
+      eat: ["eat", "idle"],
+    },
+    bunny: {
+      walk: ["Armature|Running", "Armature|Jump"],
+      run: ["Armature|Running"],
+      idle: ["Armature|Basic", "Armature|Sitting.000"],
+      sleep: ["Armature|Sitting.001", "Armature|Sitting.000"],
+      "act-cute": ["Armature|Jump", "Armature|Guarding"],
+      eat: ["Armature|Sitting.000", "Armature|Basic"],
+    },
+  };
+  for (const name of aliases[kind][clip]) {
+    if (available.has(name)) return name;
+  }
+  return available.keys().next().value ?? clip;
+}
+
+function paintPattern(material: THREE.MeshStandardMaterial, pattern: PetPattern, box: THREE.Box3, lightMarks: boolean) {
+  const index = PATTERN_INDEX[pattern] ?? 0;
+  const size = box.getSize(new THREE.Vector3());
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uPattern = { value: index };
+    shader.uniforms.uLightMarks = { value: lightMarks ? 1 : 0 };
+    shader.uniforms.uMin = { value: box.min.clone() };
+    shader.uniforms.uSize = { value: new THREE.Vector3(Math.max(size.x, 0.0001), Math.max(size.y, 0.0001), Math.max(size.z, 0.0001)) };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPetPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPetPos = transformed;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 vPetPos;
+uniform float uPattern;
+uniform float uLightMarks;
+uniform vec3 uMin;
+uniform vec3 uSize;
+float petSpot(vec3 p, vec3 c, float r) { return smoothstep(r, r * 0.42, distance(p, c)); }
+float petHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+if (uPattern > 0.5) {
+  vec3 p = (vPetPos - uMin) / uSize;
+  float mark = 0.0;
+  float light = 0.0;
+  if (uPattern < 1.5) {
+    float n = sin(p.x * 8.0 + p.z * 5.0) * sin(p.y * 7.0 - p.z * 6.0);
+    n += 0.55 * sin(p.z * 13.0 + p.x * 6.0 + p.y * 3.0);
+    mark = smoothstep(0.02, 0.32, n);
+  } else if (uPattern < 2.5) {
+    float n = sin(p.x * 26.0 + 0.4) * sin(p.y * 22.0) * sin(p.z * 24.0 + 1.1);
+    mark = smoothstep(0.28, 0.62, n);
+  } else if (uPattern < 3.5) {
+    light = smoothstep(0.52, 0.30, p.y);
+    light = max(light, petSpot(p, vec3(0.5, 0.46, 0.82), 0.24));
+  } else if (uPattern < 4.5) {
+    light = smoothstep(0.48, 0.28, p.y);
+    float n = sin(p.x * 7.0 + p.z * 4.0) * sin(p.y * 6.5 - p.z * 5.0);
+    mark = smoothstep(0.22, 0.5, n);
+  } else if (uPattern < 5.5) {
+    mark = smoothstep(0.55, 0.86, abs(sin(p.z * 20.0 + p.x * 2.4)));
+    mark *= smoothstep(0.08, 0.22, p.y);
+  } else {
+    mark = smoothstep(0.16, 0.46, sin(p.x * 7.5 + p.z * 3.0) * sin(p.y * 6.0 - p.z * 4.0));
+    light = smoothstep(0.18, 0.5, sin(p.z * 8.0 + 1.4) * sin(p.y * 5.5 + p.x * 2.0));
+  }
+  vec3 ink = uLightMarks > 0.5 ? vec3(0.90, 0.84, 0.72) : diffuseColor.rgb * 0.16;
+  diffuseColor.rgb = mix(diffuseColor.rgb, ink, clamp(mark, 0.0, 1.0) * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.86), clamp(light, 0.0, 1.0) * 0.9);
+}`,
+      );
+  };
+  material.customProgramCacheKey = () => `pet-pattern-${pattern}-${lightMarks ? 1 : 0}`;
+  material.needsUpdate = true;
+}
+
+function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boolean) {
+  const styleTint = kind === "cat" ? STYLE_TINT[look.catStyle] : null;
+  const customFur = look.fur.toLowerCase() !== DEFAULT_PET_LOOKS[kind].fur.toLowerCase();
+  const tint = dead ? "#8d8680" : (styleTint ?? (customFur ? look.fur : "#ffffff"));
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const localBox = mesh.geometry.boundingBox ?? new THREE.Box3();
+    const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const painted = source.map((material) => {
+      const std = (material as THREE.MeshStandardMaterial).clone();
+      if (!std.color) return std;
       std.color.set(tint);
-      if (dead) {
-        std.roughness = 1;
+      if (dead) std.roughness = 1;
+      if (!dead && look.pattern !== "liso" && !localBox.isEmpty()) {
+        paintPattern(std, look.pattern, localBox, kind === "dog" && look.dogBreed === "labrador");
       }
-    }
+      return std;
+    });
+    mesh.material = Array.isArray(mesh.material) ? painted : painted[0];
   });
 }
 
 function bone(root: THREE.Object3D, name: string) {
   return root.getObjectByName(name) ?? root.getObjectByName(name.replaceAll(".", "")) ?? null;
+}
+
+function firstBone(root: THREE.Object3D, names: string[]) {
+  for (const name of names) {
+    const node = bone(root, name);
+    if (node) return node;
+  }
+  return null;
 }
 
 function applySit(root: THREE.Object3D) {
@@ -172,7 +350,20 @@ function makeBegEyes() {
   return eyes;
 }
 
-const BEG_BONES = ["frontUpr.L", "frontUpr.R", "frontLwr.L", "frontLwr.R", "clavicle.L", "clavicle.R", "head"];
+const BEG_BONES = [
+  "frontUpr.L",
+  "frontUpr.R",
+  "frontLwr.L",
+  "frontLwr.R",
+  "clavicle.L",
+  "clavicle.R",
+  "head",
+  "Head",
+  "FrontUpLeg_L",
+  "FrontUpLeg_R",
+  "FrontLeg_L",
+  "FrontLeg_R",
+];
 const EAT_BONES = [
   "hips",
   "spine2",
@@ -226,13 +417,13 @@ function restoreBegHold(held: HeldBone[]) {
 
 function applyBeg(root: THREE.Object3D, t: number) {
   const sway = Math.sin(t * 2.2) * 0.025;
-  const left = bone(root, "frontUpr.L");
-  const right = bone(root, "frontUpr.R");
-  const lowerL = bone(root, "frontLwr.L");
-  const lowerR = bone(root, "frontLwr.R");
+  const left = firstBone(root, ["frontUpr.L", "FrontUpLeg_L", "frontLwr.L"]);
+  const right = firstBone(root, ["frontUpr.R", "FrontUpLeg_R", "frontLwr.R"]);
+  const lowerL = bone(root, "frontUpr.L") || bone(root, "FrontUpLeg_L") ? firstBone(root, ["frontLwr.L", "FrontLeg_L"]) : null;
+  const lowerR = bone(root, "frontUpr.R") || bone(root, "FrontUpLeg_R") ? firstBone(root, ["frontLwr.R", "FrontLeg_R"]) : null;
   const clavL = bone(root, "clavicle.L");
   const clavR = bone(root, "clavicle.R");
-  const head = bone(root, "head");
+  const head = firstBone(root, ["head", "Head"]);
   if (left) left.rotation.x -= 1.82 + sway;
   if (right) right.rotation.x -= 1.82 - sway;
   if (lowerL) {
@@ -277,15 +468,15 @@ function applyEat(root: THREE.Object3D, t: number) {
   const frontLR = bone(root, "frontLwr.R");
 
   if (hips) {
-    hips.position.y -= 0.07;
-    hips.rotation.x += 0.16;
+    hips.position.y -= 0.12;
+    hips.rotation.x += 0.28;
   }
-  if (spine) spine.rotation.x += 0.42;
-  if (chest) chest.rotation.x += 0.22;
-  if (frontUL) frontUL.rotation.x += 0.38;
-  if (frontUR) frontUR.rotation.x += 0.38;
-  if (frontLL) frontLL.rotation.x -= 0.42;
-  if (frontLR) frontLR.rotation.x -= 0.42;
+  if (spine) spine.rotation.x += 0.55;
+  if (chest) chest.rotation.x += 0.28;
+  if (frontUL) frontUL.rotation.x += 0.55;
+  if (frontUR) frontUR.rotation.x += 0.55;
+  if (frontLL) frontLL.rotation.x -= 0.7;
+  if (frontLR) frontLR.rotation.x -= 0.7;
   if (neck) neck.rotation.x += 1.55 + nibble * 0.14 - swallow * 0.12;
   if (head) {
     head.rotation.x += 0.95 + nibble * 0.16 - swallow * 0.14;
@@ -323,7 +514,7 @@ export function PetScene(props: PetSceneProps) {
     renderer.shadowMap.enabled = true;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 20);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 80);
     const baseCam = { x: 2.85, y: 0.72, z: 0.06 };
     camera.position.set(baseCam.x, baseCam.y, baseCam.z);
     camera.lookAt(0, 0.4, 0);
@@ -363,8 +554,27 @@ export function PetScene(props: PetSceneProps) {
 
     let mixer: THREE.AnimationMixer | null = null;
     let root: THREE.Object3D | null = null;
-    const actions = new Map<ClipName, THREE.AnimationAction>();
-    let current: ClipName | null = null;
+    const actions = new Map<string, THREE.AnimationAction>();
+    const kind = props.kind ?? "cat";
+    let lookCenter = new THREE.Vector3(0, 0.4, 0);
+    let fitDist = 2.85;
+    const frameModel = () => {
+      if (!root) return;
+      const box = visibleBounds(facing);
+      if (box.isEmpty()) return;
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      lookCenter.copy(sphere.center);
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const aspect = Math.max(camera.aspect || 1, 0.4);
+      const vDist = sphere.radius / Math.sin(fov / 2);
+      const hDist = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * aspect));
+      fitDist = Math.max(vDist, hDist) * 1.18;
+      camera.near = Math.max(0.02, fitDist / 180);
+      camera.far = Math.max(40, fitDist * 8);
+      camera.updateProjectionMatrix();
+      ground.scale.setScalar(Math.max(1, sphere.radius * 1.8));
+    };
+    let current: string | null = null;
     let previousClip: ClipName | null = null;
     let begHold: HeldBone[] | null = null;
     let eatHold: HeldBone[] | null = null;
@@ -374,8 +584,9 @@ export function PetScene(props: PetSceneProps) {
     let disposed = false;
 
     const loader = new GLTFLoader();
+    const lookNow = propsRef.current.look ?? DEFAULT_PET_LOOKS[kind];
     loader.load(
-      "/pets/models/cat.glb",
+      modelUrl(kind, lookNow.dogBreed),
       (gltf) => {
         if (disposed) return;
         root = gltf.scene;
@@ -385,21 +596,33 @@ export function PetScene(props: PetSceneProps) {
           mesh.castShadow = true;
           mesh.receiveShadow = true;
         });
-        applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS.cat, propsRef.current.mood === "dead");
+        placeModel(root);
+        applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS[kind], kind, propsRef.current.mood === "dead");
         facing.add(root);
-        const headBone = bone(root, "head");
+        const headBone = bone(root, "head") ?? bone(root, "Head");
         if (headBone) {
           begEyes = makeBegEyes();
+          root.updateMatrixWorld(true);
+          const headScale = new THREE.Vector3();
+          headBone.getWorldScale(headScale);
+          const unit = Math.max(headScale.x, headScale.y, headScale.z, 0.0001);
+          begEyes.scale.setScalar((kind === "bunny" ? 0.7 : 1) / unit);
+          begEyes.position.multiplyScalar(1 / unit);
           headBone.add(begEyes);
         }
+        heldBowl.scale.setScalar(0.72);
         mixer = new THREE.AnimationMixer(root);
         for (const clip of gltf.animations) {
-          if (clip.name === "walk" || clip.name === "run" || clip.name === "idle" || clip.name === "sleep" || clip.name === "act-cute") {
-            const action = mixer.clipAction(clip);
-            action.enabled = true;
-            actions.set(clip.name, action);
-          }
+          const action = mixer.clipAction(clip);
+          action.enabled = true;
+          actions.set(clip.name, action);
         }
+        const idle = actions.get(resolveClip(kind, "idle", actions));
+        if (idle && mixer) {
+          idle.play();
+          mixer.update(0);
+        }
+        frameModel();
         canvas.dataset.ready = "1";
       },
       undefined,
@@ -414,6 +637,7 @@ export function PetScene(props: PetSceneProps) {
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
+      frameModel();
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -441,10 +665,8 @@ export function PetScene(props: PetSceneProps) {
       const begging = overlay === "beg";
       if (begging) facing.rotation.y = yaw;
       else facing.rotation.y += (yaw - facing.rotation.y) * 0.18;
-      const eating = overlay === "eat";
-      const towardUser = drive.facing === "user" || overlay === "look" || overlay === "pet" || begging;
-      const camX = begging ? 1.52 : eating ? 1.78 : towardUser ? 1.72 : 2.85;
-      const camY = begging ? 0.56 : eating ? 0.46 : towardUser ? 0.78 : 0.72;
+      const camX = fitDist * (begging ? 0.96 : 1);
+      const camY = lookCenter.y + fitDist * (begging ? 0.02 : 0.06);
       if (begging) {
         baseCam.x = camX;
         baseCam.y = camY;
@@ -452,9 +674,8 @@ export function PetScene(props: PetSceneProps) {
         baseCam.x += (camX - baseCam.x) * 0.12;
         baseCam.y += (camY - baseCam.y) * 0.12;
       }
-      const lookY = begging ? 0.4 : eating ? 0.22 : towardUser ? 0.5 : 0.4;
-      lookTarget.set(0, lookY, 0);
-      orbitOffset.set(baseCam.x, baseCam.y - lookY, baseCam.z);
+      lookTarget.copy(lookCenter);
+      orbitOffset.set(baseCam.x, baseCam.y - lookCenter.y, baseCam.z);
       orbitOffset.applyAxisAngle(worldUp, orbit.yaw);
       orbitRight.crossVectors(orbitOffset, worldUp);
       if (orbitRight.lengthSq() > 1e-6) {
@@ -465,26 +686,28 @@ export function PetScene(props: PetSceneProps) {
       camera.lookAt(lookTarget);
       if (begEyes) begEyes.visible = begging;
       heldBowl.visible = begging;
-      heldBowl.scale.setScalar(0.68);
 
       if (mixer && root && actions.size) {
         const next = drive.clip;
-        const idle = actions.get("idle");
+        const boneEat = overlay === "eat" && kind === "cat";
         if (overlay !== "beg" && begHold) {
           restoreBegHold(begHold);
           begHold = null;
+          const idle = actions.get(resolveClip(kind, "idle", actions));
           if (idle) idle.paused = false;
         }
-        if (overlay !== "eat" && eatHold) {
+        if (!boneEat && eatHold) {
           restoreBegHold(eatHold);
           eatHold = null;
+          const idle = actions.get(resolveClip(kind, "idle", actions));
           if (idle) idle.paused = false;
         }
         if (overlay === "beg") {
-          const idle = actions.get("idle");
+          const idleName = resolveClip(kind, "idle", actions);
+          const idle = actions.get(idleName);
           if (!begHold && idle) {
             for (const [name, action] of actions) {
-              if (name === "idle") continue;
+              if (name === idleName) continue;
               action.stop();
             }
             idle.reset();
@@ -494,16 +717,18 @@ export function PetScene(props: PetSceneProps) {
             idle.setEffectiveWeight(1);
             idle.time = 0.4;
             idle.play();
-            current = "idle";
+            current = idleName;
             mixer.update(0);
             begHold = captureBegHold(root);
           } else if (begHold) {
             restoreBegHold(begHold);
           }
-        } else if (overlay === "eat") {
+        } else if (boneEat) {
+          const idleName = resolveClip(kind, "idle", actions);
+          const idle = actions.get(idleName);
           if (!eatHold && idle) {
             for (const [name, action] of actions) {
-              if (name === "idle") continue;
+              if (name === idleName) continue;
               action.stop();
             }
             idle.reset();
@@ -513,15 +738,18 @@ export function PetScene(props: PetSceneProps) {
             idle.setEffectiveWeight(1);
             idle.time = 0.35;
             idle.play();
-            current = "idle";
+            current = idleName;
             mixer.update(0);
             eatHold = captureHold(root, EAT_BONES);
           } else if (eatHold) {
             restoreBegHold(eatHold);
           }
         } else {
-          if (current !== next) {
-            const incoming = actions.get(next);
+          const wanted: ClipName =
+            overlay === "eat" || (live.eating && actions.has("eat")) ? "eat" : live.petting && kind === "dog" ? "act-cute" : next;
+          const resolved = resolveClip(kind, wanted, actions);
+          if (current !== resolved) {
+            const incoming = actions.get(resolved);
             const outgoing = current ? actions.get(current) : undefined;
             if (incoming) {
               incoming.reset();
@@ -531,7 +759,7 @@ export function PetScene(props: PetSceneProps) {
               incoming.play();
               if (outgoing && outgoing !== incoming) incoming.crossFadeFrom(outgoing, 0.28, false);
             }
-            current = next;
+            current = resolved;
           }
           mixer.update(reduced ? 0 : dt);
         }
@@ -591,9 +819,9 @@ export function PetScene(props: PetSceneProps) {
         } else if (overlay === "look") {
           applyLookAtUser(root, 1);
           if (paw) paw.rotation.z -= 0.2;
-        } else if (overlay === "eat") {
+        } else if (boneEat) {
           applyEat(root, t);
-          facing.position.y = -0.045;
+          facing.position.y = -0.16;
         } else if (overlay === "sniff") {
           if (neck) neck.rotation.x += 0.45;
           if (head) head.rotation.x += 0.35 + Math.sin(t * 6) * 0.05;
@@ -613,8 +841,8 @@ export function PetScene(props: PetSceneProps) {
         } else if (overlay === "beg") {
           applyBeg(root, t);
           root.updateMatrixWorld(true);
-          const footL = bone(root, "frontFoot.L");
-          const footR = bone(root, "frontFoot.R");
+          const footL = firstBone(root, ["frontFoot.L", "frontToe.L", "frontHorselink.L", "frontLeg.L_05", "FrontPaw_L"]);
+          const footR = firstBone(root, ["frontFoot.R", "frontToe.R", "frontHorselink.R", "frontLeg.R_05", "FrontPaw_R"]);
           if (footL && footR) {
             const left = new THREE.Vector3();
             const right = new THREE.Vector3();
@@ -700,7 +928,7 @@ export function PetScene(props: PetSceneProps) {
       });
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, props.mood]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood]);
 
   return (
     <canvas

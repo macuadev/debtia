@@ -4,6 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   CAT_STYLES,
+  DOG_BREEDS,
+  PET_PATTERNS,
   DEFAULT_PET_KIND,
   FUR_SWATCHES,
   PET_APPEARANCE_EVENT,
@@ -26,7 +28,9 @@ import {
   savePetName,
   savePetPrefs,
   type CatStyle,
+  type DogBreed,
   type PetKind,
+  type PetPattern,
   type PetLook,
   type PetNames,
   type PetPrefs,
@@ -161,7 +165,7 @@ export function PetSettings() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col items-center gap-2">
-          <div className="flex h-44 w-52 items-end justify-center rounded-2xl bg-black/20">
+          <div className="flex h-72 w-80 items-end justify-center rounded-2xl bg-black/20">
             <PetMascot
               kind={kind}
               mood={status?.mood ?? "fed"}
@@ -170,9 +174,7 @@ export function PetSettings() {
               preview
             />
           </div>
-          {kind === "cat" ? (
-            <p className="max-w-52 text-center text-xs text-[var(--muted)]">Arrastrá para girar al gatito. Doble toque lo vuelve al frente.</p>
-          ) : null}
+          <p className="max-w-80 text-center text-xs text-[var(--muted)]">Arrastrá para girar. Doble toque lo vuelve al frente.</p>
         </div>
         <div className="min-w-0 flex-1 space-y-3">
           {kind !== "cat" || look.catStyle === "clasico" ? (
@@ -202,6 +204,52 @@ export function PetSettings() {
                       }`}
                     >
                       {style.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {kind === "dog" ? (
+            <div>
+              <p className="mb-2 text-sm text-[var(--muted)]">Raza del perrito</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Raza del perrito">
+                {DOG_BREEDS.map((breed) => {
+                  const selected = breed.id === look.dogBreed;
+                  return (
+                    <button
+                      key={breed.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => savePetLook(kind, { dogBreed: breed.id as DogBreed })}
+                      className={`rounded-full px-3 py-1.5 text-sm ${
+                        selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+                      }`}
+                    >
+                      {breed.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {kind === "cat" || kind === "dog" ? (
+            <div>
+              <p className="mb-2 text-sm text-[var(--muted)]">{kind === "dog" ? "Manchas del perrito" : "Manchas del gatito"}</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={kind === "dog" ? "Manchas del perrito" : "Manchas del gatito"}>
+                {PET_PATTERNS.map((pattern) => {
+                  const selected = pattern.id === look.pattern;
+                  return (
+                    <button
+                      key={pattern.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => savePetLook(kind, { pattern: pattern.id as PetPattern })}
+                      className={`rounded-full px-3 py-1.5 text-sm ${
+                        selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+                      }`}
+                    >
+                      {pattern.label}
                     </button>
                   );
                 })}
