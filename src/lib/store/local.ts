@@ -9,7 +9,8 @@ import type {
   Payment,
   PushSubscriptionRecord,
 } from "@/lib/types";
-import { daysUntilDue, monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { collectPaymentAlerts } from "@/lib/pet";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -279,16 +280,14 @@ export const localStore = {
     const current = db.months.find((item) => item.year === year && item.month === month);
     const items = current ? db.month_items.filter((item) => item.month_id === current.id) : [];
     const ids = new Set(items.map((item) => item.id));
+    const alerts = collectPaymentAlerts(items);
     return {
       paidThisMonth: items.filter((item) => Number(item.paid_amount) > 0).length,
       unpaidThisMonth: items.filter((item) => Number(item.remaining_amount) > 0).length,
       paymentsThisMonth: db.payments.filter((payment) => ids.has(payment.month_item_id)).length,
       carried,
-      dueSoon: items.some((item) => {
-        if (Number(item.remaining_amount) <= 0) return false;
-        const days = daysUntilDue(item.due_date);
-        return days != null && days <= 5;
-      }),
+      dueSoon: alerts.length > 0,
+      alerts,
     };
   },
 

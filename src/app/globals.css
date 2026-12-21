@@ -99,6 +99,8 @@ input, button, select, textarea {
 .pet-hop { animation: pet-hop 0.56s ease-in-out infinite; }
 .pet-eat { animation: pet-eat 0.45s ease-in-out 3; }
 .pet-sit { transform: translateY(2px) scale(1.02, 0.97); }
+.pet-lie { transform: translateY(8px) scale(1.1, 0.7) rotate(-10deg); }
+.pet-groom { animation: pet-eat 0.55s ease-in-out infinite; }
 .pet-plead { animation: pet-plead 4.2s ease-in-out infinite; }
 .pet-petted { animation: pet-petted 0.42s ease-in-out 3; }
 .pet-grab { animation: pet-grab 0.7s ease-in-out infinite; }
@@ -121,7 +123,7 @@ input, button, select, textarea {
   animation: pet-plead-glint 4.2s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-petted, .pet-grab, .pet-plead, .pet-heart, .pet-food,
+  .pet-idle, .pet-walk, .pet-hop, .pet-eat, .pet-groom, .pet-petted, .pet-grab, .pet-plead, .pet-heart, .pet-food,
   .pet-plead-pupil, .pet-plead-glint { animation: none; }
   .pet-plead-pupil, .pet-plead-glint { opacity: 1; }
 }
