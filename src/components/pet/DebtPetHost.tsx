@@ -3,12 +3,14 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { navHiddenSnapshot, subscribeNav } from "@/components/AppNav";
+import { FoodIcon } from "@/components/pet/FoodIcon";
 import { PetBowl } from "@/components/pet/PetBowl";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
   PET_APPEARANCE_EVENT,
   PET_CONGRATS_MS,
+  PET_EAT_MS,
   PET_FEED_EVENT,
   PET_KIND_EVENT,
   PET_NAMES_EVENT,
@@ -247,19 +249,20 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       const max = Math.max(16, window.innerWidth - petWidth - 16);
       const next = posRef.current;
       const bowlX = bowlSide === "right" ? window.innerWidth - 72 : 16;
+      const eatMax = Math.max(16, window.innerWidth - petWidth + 28);
+      const eatTarget = Math.min(eatMax, bowlSide === "right" ? bowlX - petWidth * 0.7 : bowlX + 8);
       const mouthX = next.x + (next.dir === 1 ? petWidth * 0.72 : petWidth * 0.18);
-      const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 36;
+      const closeToBowl = feeding ? Math.abs(next.x - eatTarget) < 10 : Math.abs(mouthX - (bowlX + 24)) < 36;
       nearBowlRef.current = closeToBowl;
       setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
       const hungry = feeding || status.mood === "hungry" || status.begging;
       const resting = sitting || lying || Boolean(grooming);
       if (!askingFood && !eating && !petting && !wantsPets && (feeding || !resting) && !(hungry && closeToBowl && feeding)) {
         if (feeding) {
-          const target = bowlSide === "right" ? bowlX - petWidth * 0.72 : bowlX + 8;
-          const delta = target - next.x;
+          const delta = eatTarget - next.x;
           if (Math.abs(delta) > 2) {
             next.dir = delta > 0 ? 1 : -1;
-            next.x += next.dir * 0.72 * dt;
+            next.x += next.dir * 1.15 * dt;
             setFacing(next.dir === 1 ? "right" : "left");
           }
         } else {
@@ -286,7 +289,15 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   }, [askingFood, eating, feeding, grooming, kind, lying, petWidth, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood, wantsPets]);
 
   useEffect(() => {
-    if (!prefs.visible || prefs.minimized || status.mood === "dead" || status.begging || status.mood === "hungry") {
+    if (
+      !prefs.visible ||
+      prefs.minimized ||
+      status.mood === "dead" ||
+      status.begging ||
+      status.mood === "hungry" ||
+      feeding ||
+      eating
+    ) {
       setWantsPets(false);
       return;
     }
@@ -301,12 +312,15 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [askingFood, petting, prefs.minimized, prefs.visible, status.begging, status.mood]);
+  }, [askingFood, eating, feeding, petting, prefs.minimized, prefs.visible, status.begging, status.mood]);
 
   useEffect(() => {
     const hungry = status.begging || status.mood === "hungry";
     if (!prefs.visible || prefs.minimized || status.mood === "dead" || eating || feeding || petting) {
       setAskingFood(false);
+      setSitting(false);
+      setLying(false);
+      setGrooming(null);
       return;
     }
     if (!hungry) {
@@ -446,6 +460,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
         mood: "fed",
         daysSinceFed: 0,
         begging: false,
+        happy: false,
         lastPaidAt: new Date().toISOString().slice(0, 10),
         paymentCount: prev.paymentCount + 1,
       }));
@@ -453,10 +468,19 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       const beginMeal = () => {
         const waited = Date.now() - started;
         const foodLanded = !canAnimate || waited >= 1050;
-        const arrived = !canAnimate || nearBowlRef.current || waited >= 4500;
+        const arrived = !canAnimate || nearBowlRef.current || waited >= 7000;
         if (!foodLanded || !arrived) {
           feedTimers.current.push(window.setTimeout(beginMeal, 40));
           return;
+        }
+        if (canAnimate && !nearBowlRef.current) {
+          const bowlX = bowlSide === "right" ? window.innerWidth - 72 : 16;
+          const eatMax = Math.max(16, window.innerWidth - petWidth + 28);
+          posRef.current.x = Math.min(eatMax, bowlSide === "right" ? bowlX - petWidth * 0.7 : bowlX + 8);
+          posRef.current.dir = bowlSide === "right" ? 1 : -1;
+          nearBowlRef.current = true;
+          setNearBowl(true);
+          setFacing("right");
         }
         setFood(null);
         setEating(true);
@@ -464,18 +488,22 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           window.setTimeout(() => {
             setEating(false);
             setFeeding(false);
-          }, 1500),
+          }, PET_EAT_MS),
         );
       };
       feedTimers.current.push(window.setTimeout(beginMeal, canAnimate ? 1050 : 0));
       feedTimers.current.push(window.setTimeout(() => setConfettiOn(false), 4200));
       feedTimers.current.push(window.setTimeout(() => setCongrats(null), PET_CONGRATS_MS));
-      fetch("/api/pet")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: PetStatus | null) => {
-          if (data) setStatus(data);
-        })
-        .catch(() => undefined);
+      feedTimers.current.push(
+        window.setTimeout(() => {
+          fetch("/api/pet")
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: PetStatus | null) => {
+              if (data) setStatus(data);
+            })
+            .catch(() => undefined);
+        }, canAnimate ? 1050 + PET_EAT_MS + 400 : 200),
+      );
     }
 
     window.addEventListener(PET_FEED_EVENT, onFeed);
@@ -658,12 +686,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           }}
           aria-hidden
         >
-          <svg viewBox="0 0 28 22" className="h-7 w-8 drop-shadow">
-            <ellipse cx="14" cy="12" rx="11" ry="8" fill="#c4844c" />
-            <ellipse cx="10" cy="10" rx="3.1" ry="2.1" fill="#8a5a32" />
-            <ellipse cx="17.5" cy="13" rx="3.3" ry="2.1" fill="#6f4528" />
-            <ellipse cx="14" cy="14.5" rx="2.4" ry="1.6" fill="#a56a3c" />
-          </svg>
+          <FoodIcon className="h-7 w-8 drop-shadow" />
         </span>
       ) : null}
 
@@ -765,25 +788,26 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               mood={status.mood}
               look={look}
               eating={eating}
-              sitting={sitting && !grabbing && !lying && !pleading}
-              lying={lying && !grabbing && !pleading}
-              petting={petting}
-              grabbing={grabbing}
-              happy={status.happy}
+              feeding={feeding}
+              sitting={sitting && !grabbing && !lying && !pleading && !feeding && !eating}
+              lying={lying && !grabbing && !pleading && !feeding && !eating}
+              petting={petting && !feeding && !eating}
+              grabbing={grabbing && !feeding && !eating}
+              happy={status.happy && !feeding && !eating}
               pleading={pleading}
-              cute={wantsPets && !petting && !pleading}
-              grooming={grooming}
+              cute={wantsPets && !petting && !pleading && !feeding && !eating}
+              grooming={feeding || eating ? null : grooming}
               walking={
                 !eating &&
                 !petting &&
                 !grabbing &&
-                !wantsPets &&
+                (!wantsPets || feeding) &&
                 !pleading &&
                 !grooming &&
                 status.mood !== "dead" &&
                 (feeding || (!sitting && !lying))
               }
-              facing={pleading || wantsPets || petting ? "user" : facing}
+              facing={feeding || eating ? "right" : pleading || wantsPets || petting ? "user" : facing}
             />
           </button>
           {(status.mood !== "dead" || feeding) && !pleading ? (

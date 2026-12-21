@@ -6,6 +6,7 @@ import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
+import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
 
 export function DebtsTable({ items }: { items: MonthItem[] }) {
@@ -128,8 +129,9 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                         type="button"
                         disabled={busy === item.id || Number(item.remaining_amount) <= 0}
                         onClick={(event) => markFullyPaid(item, event.currentTarget)}
-                        className="rounded-md bg-[var(--chip)] px-3 py-1.5 text-[var(--ink)] disabled:opacity-40 hover:brightness-110"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[var(--chip)] px-3 py-1.5 text-[var(--ink)] disabled:opacity-40 hover:brightness-110"
                       >
+                        <FoodIcon className="h-3.5 w-4 shrink-0" />
                         {busy === item.id ? "…" : "Pagar todo"}
                       </button>
                       <button

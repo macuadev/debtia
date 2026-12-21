@@ -21,6 +21,7 @@ export type PetSceneProps = {
   mood: PetMood;
   look?: PetLook;
   eating?: boolean;
+  feeding?: boolean;
   walking?: boolean;
   sitting?: boolean;
   lying?: boolean;
@@ -36,7 +37,7 @@ export type PetSceneProps = {
 };
 
 type ClipName = "walk" | "run" | "idle" | "sleep" | "act-cute" | "eat";
-type Overlay = "none" | "sniff" | "pain" | "paw" | "getup" | "sit" | "pet" | "lick" | "scratch" | "look" | "beg";
+type Overlay = "none" | "sniff" | "eat" | "pain" | "paw" | "getup" | "sit" | "pet" | "lick" | "scratch" | "look" | "beg";
 
 type Drive = {
   clip: ClipName;
@@ -55,6 +56,7 @@ const PREVIEW_REEL: { clip: ClipName; overlay: Overlay; facing: Drive["facing"];
   { clip: "idle", overlay: "scratch", facing: "right", ms: 2600 },
   { clip: "act-cute", overlay: "look", facing: "user", ms: 2800 },
   { clip: "idle", overlay: "beg", facing: "user", ms: 2800 },
+  { clip: "idle", overlay: "eat", facing: "right", ms: 3200 },
   { clip: "idle", overlay: "sniff", facing: "right", ms: 1800 },
   { clip: "idle", overlay: "pain", facing: "right", ms: 1800 },
   { clip: "idle", overlay: "getup", facing: "right", ms: 1200 },
@@ -81,8 +83,11 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
   if (dead) return { clip: "sleep", overlay: "none", facing: side, dead: true };
   if (props.petting) return { clip: "idle", overlay: "pet", facing: "user", dead: false };
   if (props.pleading) return { clip: "idle", overlay: "beg", facing: "user", dead: false };
-  if (props.cute || props.happy) return { clip: "act-cute", overlay: "look", facing: "user", dead: false };
-  if (props.walking && !props.sitting && !props.lying && !props.eating && !props.grabbing && !props.grooming) {
+  if (props.eating) {
+    const posed = (props.kind ?? "cat") === "cat";
+    return { clip: posed ? "idle" : "eat", overlay: posed ? "eat" : "none", facing: side, dead: false };
+  }
+  if ((props.feeding || props.walking) && !props.grabbing && !props.grooming) {
     return {
       clip: "walk",
       overlay: "none",
@@ -90,7 +95,7 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
       dead: false,
     };
   }
-  if (props.eating) return { clip: "idle", overlay: "sniff", facing: side, dead: false };
+  if (props.cute || props.happy) return { clip: "act-cute", overlay: "look", facing: "user", dead: false };
   if (props.grabbing) return { clip: "idle", overlay: "paw", facing: side, dead: false };
   if (props.grooming === "lick") return { clip: "idle", overlay: "lick", facing: side, dead: false };
   if (props.grooming === "scratch") return { clip: "idle", overlay: "scratch", facing: side, dead: false };
@@ -359,6 +364,25 @@ const BEG_BONES = [
   "FrontLeg_L",
   "FrontLeg_R",
 ];
+const EAT_BONES = [
+  "hips",
+  "spine2",
+  "chest",
+  "neck2",
+  "head",
+  "jaw",
+  "tail1",
+  "ear.L",
+  "ear.R",
+  "frontUpr.L",
+  "frontUpr.R",
+  "frontLwr.L",
+  "frontLwr.R",
+  "rearUpr.L",
+  "rearUpr.R",
+  "rearLwr.L",
+  "rearLwr.R",
+];
 
 type HeldBone = {
   node: THREE.Object3D;
@@ -366,9 +390,9 @@ type HeldBone = {
   quaternion: THREE.Quaternion;
 };
 
-function captureBegHold(root: THREE.Object3D): HeldBone[] {
+function captureHold(root: THREE.Object3D, names: string[]): HeldBone[] {
   const held: HeldBone[] = [];
-  for (const name of BEG_BONES) {
+  for (const name of names) {
     const node = bone(root, name);
     if (!node) continue;
     held.push({
@@ -378,6 +402,10 @@ function captureBegHold(root: THREE.Object3D): HeldBone[] {
     });
   }
   return held;
+}
+
+function captureBegHold(root: THREE.Object3D): HeldBone[] {
+  return captureHold(root, BEG_BONES);
 }
 
 function restoreBegHold(held: HeldBone[]) {
@@ -419,6 +447,45 @@ function applyLookAtUser(root: THREE.Object3D, amount = 1) {
     head.rotation.y += 0.28 * amount;
     head.rotation.x -= 0.08 * amount;
   }
+}
+
+function applyEat(root: THREE.Object3D, t: number) {
+  const chew = (Math.sin(t * 12.5) + 1) / 2;
+  const nibble = Math.sin(t * 12.5);
+  const swallow = Math.max(0, Math.sin(t * 2.1));
+  const hips = bone(root, "hips");
+  const spine = bone(root, "spine2");
+  const chest = bone(root, "chest");
+  const neck = bone(root, "neck2");
+  const head = bone(root, "head");
+  const jaw = bone(root, "jaw");
+  const tail = bone(root, "tail1");
+  const earL = bone(root, "ear.L");
+  const earR = bone(root, "ear.R");
+  const frontUL = bone(root, "frontUpr.L");
+  const frontUR = bone(root, "frontUpr.R");
+  const frontLL = bone(root, "frontLwr.L");
+  const frontLR = bone(root, "frontLwr.R");
+
+  if (hips) {
+    hips.position.y -= 0.12;
+    hips.rotation.x += 0.28;
+  }
+  if (spine) spine.rotation.x += 0.55;
+  if (chest) chest.rotation.x += 0.28;
+  if (frontUL) frontUL.rotation.x += 0.55;
+  if (frontUR) frontUR.rotation.x += 0.55;
+  if (frontLL) frontLL.rotation.x -= 0.7;
+  if (frontLR) frontLR.rotation.x -= 0.7;
+  if (neck) neck.rotation.x += 1.55 + nibble * 0.14 - swallow * 0.12;
+  if (head) {
+    head.rotation.x += 0.95 + nibble * 0.16 - swallow * 0.14;
+    head.rotation.z += Math.sin(t * 4.4) * 0.05;
+  }
+  if (jaw) jaw.rotation.x += 0.12 + chew * 0.7;
+  if (earL) earL.rotation.x += 0.1 + chew * 0.04;
+  if (earR) earR.rotation.x += 0.1 + chew * 0.04;
+  if (tail) tail.rotation.y += Math.sin(t * 3.1) * 0.24;
 }
 
 export function PetScene(props: PetSceneProps) {
@@ -510,6 +577,7 @@ export function PetScene(props: PetSceneProps) {
     let current: string | null = null;
     let previousClip: ClipName | null = null;
     let begHold: HeldBone[] | null = null;
+    let eatHold: HeldBone[] | null = null;
     let getupUntil = 0;
     let previewStep = 0;
     let previewUntil = 0;
@@ -621,9 +689,16 @@ export function PetScene(props: PetSceneProps) {
 
       if (mixer && root && actions.size) {
         const next = drive.clip;
+        const boneEat = overlay === "eat" && kind === "cat";
         if (overlay !== "beg" && begHold) {
           restoreBegHold(begHold);
           begHold = null;
+          const idle = actions.get(resolveClip(kind, "idle", actions));
+          if (idle) idle.paused = false;
+        }
+        if (!boneEat && eatHold) {
+          restoreBegHold(eatHold);
+          eatHold = null;
           const idle = actions.get(resolveClip(kind, "idle", actions));
           if (idle) idle.paused = false;
         }
@@ -648,8 +723,30 @@ export function PetScene(props: PetSceneProps) {
           } else if (begHold) {
             restoreBegHold(begHold);
           }
+        } else if (boneEat) {
+          const idleName = resolveClip(kind, "idle", actions);
+          const idle = actions.get(idleName);
+          if (!eatHold && idle) {
+            for (const [name, action] of actions) {
+              if (name === idleName) continue;
+              action.stop();
+            }
+            idle.reset();
+            idle.enabled = true;
+            idle.paused = true;
+            idle.setEffectiveTimeScale(1);
+            idle.setEffectiveWeight(1);
+            idle.time = 0.35;
+            idle.play();
+            current = idleName;
+            mixer.update(0);
+            eatHold = captureHold(root, EAT_BONES);
+          } else if (eatHold) {
+            restoreBegHold(eatHold);
+          }
         } else {
-          const wanted: ClipName = live.eating && actions.has("eat") ? "eat" : live.petting && kind === "dog" ? "act-cute" : next;
+          const wanted: ClipName =
+            overlay === "eat" || (live.eating && actions.has("eat")) ? "eat" : live.petting && kind === "dog" ? "act-cute" : next;
           const resolved = resolveClip(kind, wanted, actions);
           if (current !== resolved) {
             const incoming = actions.get(resolved);
@@ -722,6 +819,9 @@ export function PetScene(props: PetSceneProps) {
         } else if (overlay === "look") {
           applyLookAtUser(root, 1);
           if (paw) paw.rotation.z -= 0.2;
+        } else if (boneEat) {
+          applyEat(root, t);
+          facing.position.y = -0.16;
         } else if (overlay === "sniff") {
           if (neck) neck.rotation.x += 0.45;
           if (head) head.rotation.x += 0.35 + Math.sin(t * 6) * 0.05;

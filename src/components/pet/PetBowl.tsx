@@ -60,7 +60,7 @@ export function makePetBowl(filled: boolean) {
   return group;
 }
 
-export function PetBowl({ filled = true }: { filled?: boolean }) {
+export function PetBowl({ filled = true, compact = false }: { filled?: boolean; compact?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -109,5 +109,5 @@ export function PetBowl({ filled = true }: { filled?: boolean }) {
     };
   }, [filled]);
 
-  return <canvas ref={canvasRef} className="h-[4.6rem] w-28" aria-hidden />;
+  return <canvas ref={canvasRef} className={compact ? "h-12 w-20" : "h-[4.6rem] w-28"} aria-hidden />;
 }

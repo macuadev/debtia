@@ -14,6 +14,7 @@ export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
 export const PET_NAMES_STORAGE_KEY = "debtia.petNames";
 export const DEFAULT_PET_KIND = "cat" as const;
 export const PET_CONGRATS_MS = 8000;
+export const PET_EAT_MS = 3200;
 export const PET_NAME_MAX = 20;
 export const PET_DUE_SOON_DAYS = 5;
 

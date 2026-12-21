@@ -5,6 +5,7 @@ import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { ICON_ACCEPT } from "@/lib/icon-formats";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
+import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
 
 type Props = {
@@ -395,8 +396,9 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
               type="button"
               disabled={locked || Number(item.remaining_amount) <= 0}
               onClick={markAllPaid}
-              className="rounded-lg bg-[var(--chip)] px-4 py-2 text-[var(--ink)] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--chip)] px-4 py-2 text-[var(--ink)] disabled:opacity-40"
             >
+              <FoodIcon className="h-4 w-5 shrink-0" />
               Pagar todo
             </button>
             <button
