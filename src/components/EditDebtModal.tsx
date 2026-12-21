@@ -5,7 +5,7 @@ import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { ICON_ACCEPT } from "@/lib/icon-formats";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
-import { feedDebtPet } from "@/lib/pet";
+import { feedDebtPet, feedOrigin } from "@/lib/pet";
 
 type Props = {
   item: MonthItem;
@@ -27,6 +27,8 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const payAllRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setName(item.name);
@@ -92,7 +94,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
           onSaved();
           return;
         }
-        feedDebtPet({ debtName: item.name });
+        feedDebtPet({ debtName: item.name, ...feedOrigin(saveRef.current) });
       }
 
       setSaving(false);
@@ -114,7 +116,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       body: JSON.stringify({ monthItemId: item.id, amount: rem, note: "Pago completo" }),
     });
     setSaving(false);
-    if (res.ok) feedDebtPet({ debtName: item.name });
+    if (res.ok) feedDebtPet({ debtName: item.name, ...feedOrigin(payAllRef.current) });
     onSaved();
     onClose();
   }
@@ -373,6 +375,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
 
           <div className="flex flex-wrap gap-2 pt-2">
             <button
+              ref={saveRef}
               type="submit"
               disabled={locked}
               className="rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-white disabled:opacity-50"
@@ -388,6 +391,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
               Cancelar
             </button>
             <button
+              ref={payAllRef}
               type="button"
               disabled={locked || Number(item.remaining_amount) <= 0}
               onClick={markAllPaid}

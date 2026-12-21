@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { navHiddenSnapshot, subscribeNav } from "@/components/AppNav";
 import { PetMascot } from "@/components/pet/PetMascot";
@@ -9,11 +10,15 @@ import {
   PET_CONGRATS_MS,
   PET_FEED_EVENT,
   PET_KIND_EVENT,
+  PET_NAMES_EVENT,
   PET_OPTIONS,
   PET_PREFS_EVENT,
   defaultPetLooksSnapshot,
-  getPetOption,
+  defaultPetNamesSnapshot,
+  getPetName,
   petLooksSnapshot,
+  petNamesSnapshot,
+  petPaymentAlertText,
   petStatusLabel,
   readPetLook,
   readPetPrefs,
@@ -23,6 +28,7 @@ import {
   type PetFeedDetail,
   type PetKind,
   type PetLook,
+  type PetNames,
   type PetPrefs,
   type PetStatus,
 } from "@/lib/pet";
@@ -36,12 +42,16 @@ const FALLBACK: PetStatus = {
   unpaidThisMonth: 0,
   happy: false,
   begging: true,
+  dueSoon: false,
+  alerts: [],
   size: 0.72,
   carried: 0,
 };
 
-const PET_WIDTH = 124;
-const PET_HEIGHT = 86;
+const PET_WIDTH = 148;
+const PET_HEIGHT = 108;
+const CAT_WIDTH = 188;
+const CAT_HEIGHT = 142;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -80,6 +90,33 @@ function subscribeLooks(onStoreChange: () => void) {
   };
 }
 
+function subscribeNames(onStoreChange: () => void) {
+  window.addEventListener(PET_NAMES_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_NAMES_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+async function announceFromPet(title: string, body: string, tag: string) {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  let permission = Notification.permission;
+  if (permission === "default") {
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      return;
+    }
+  }
+  if (permission !== "granted") return;
+  try {
+    new Notification(title, { body, tag });
+  } catch {
+    // Algunos navegadores solo muestran notificaciones desde el service worker.
+  }
+}
+
 type FoodFlight = {
   startX: number;
   startY: number;
@@ -93,10 +130,19 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const prefs = parsePrefs(useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0"));
   const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind] ?? readPetLook(kind);
+  const namesKey = useSyncExternalStore(subscribeNames, petNamesSnapshot, defaultPetNamesSnapshot);
+  const petName = (JSON.parse(namesKey) as PetNames)[kind] ?? getPetName(kind);
+  const petWidth = kind === "cat" ? CAT_WIDTH : PET_WIDTH;
+  const petHeight = kind === "cat" ? CAT_HEIGHT : PET_HEIGHT;
   const navHidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
+  const pathname = usePathname();
+  const showBubbles = pathname !== "/ajustes";
   const petBottom = navHidden ? "bottom-0" : "bottom-[4.75rem]";
   const [eating, setEating] = useState(false);
+  const [feeding, setFeeding] = useState(false);
   const [sitting, setSitting] = useState(false);
+  const [lying, setLying] = useState(false);
+  const [grooming, setGrooming] = useState<"lick" | "scratch" | null>(null);
   const [petting, setPetting] = useState(false);
   const [hearts, setHearts] = useState<{ id: number; dx: number }[]>([]);
   const [congrats, setCongrats] = useState<string | null>(null);
@@ -114,17 +160,25 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     nearBowl &&
     !eating &&
     !sitting &&
+    !lying &&
     !petting &&
     status.mood !== "dead";
   const [notice, setNotice] = useState<string | null>(null);
-  const pet = getPetOption(kind);
+  const [dueBanner, setDueBanner] = useState(false);
+  const dueNotice =
+    status.mood !== "dead" && status.alerts?.length ? petPaymentAlertText(petName, status.alerts) : null;
   const stageRef = useRef<HTMLDivElement>(null);
   const petRef = useRef<HTMLButtonElement>(null);
+  const bowlRef = useRef<HTMLDivElement>(null);
+  const foodRef = useRef<HTMLSpanElement>(null);
+  const nearBowlRef = useRef(false);
+  const feedTimers = useRef<number[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const posRef = useRef({ x: 24, dir: 1 as 1 | -1 });
   const sizeRef = useRef(status.size || 1);
   const askRef = useRef<HTMLDivElement>(null);
   const petAskRef = useRef<HTMLDivElement>(null);
+  const dueAskRef = useRef<HTMLDivElement>(null);
   sizeRef.current = status.size || 1;
 
   useEffect(() => {
@@ -147,15 +201,24 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     }
     const key = `debtia.petRemind.${new Date().toISOString().slice(0, 10)}`;
     if (window.localStorage.getItem(key) === "1") return;
-    const text = `${getPetOption(kind).name} tiene hambre. Pagá una deuda para alimentarlo.`;
+    const text = `${petName} tiene hambre. Pagá una deuda para alimentarlo.`;
     setNotice(text);
     window.localStorage.setItem(key, "1");
+    void announceFromPet(petName, text, "debtia-pet-hungry");
     const hide = window.setTimeout(() => setNotice(null), 8000);
     return () => window.clearTimeout(hide);
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification("Debtia", { body: text });
-    }
-  }, [kind, status.begging, status.mood]);
+  }, [kind, petName, status.begging, status.mood]);
+
+  useEffect(() => {
+    if (!dueNotice) return;
+    const key = `debtia.petDue.${new Date().toISOString().slice(0, 10)}`;
+    if (window.localStorage.getItem(key) === "1") return;
+    window.localStorage.setItem(key, "1");
+    setDueBanner(true);
+    void announceFromPet(petName, dueNotice, "debtia-pet-due");
+    const hide = window.setTimeout(() => setDueBanner(false), 10000);
+    return () => window.clearTimeout(hide);
+  }, [dueNotice, petName]);
 
   useEffect(() => {
     const node = petRef.current;
@@ -171,20 +234,23 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     const tick = (now: number) => {
       const dt = Math.min(40, now - last);
       last = now;
-      const max = Math.max(16, window.innerWidth - PET_WIDTH - 16);
+      const max = Math.max(16, window.innerWidth - petWidth - 16);
       const next = posRef.current;
       const bowlX = bowlSide === "right" ? window.innerWidth - 72 : 16;
-      const mouthX = next.x + (next.dir === 1 ? PET_WIDTH * 0.72 : PET_WIDTH * 0.18);
-      const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 28;
+      const mouthX = next.x + (next.dir === 1 ? petWidth * 0.72 : petWidth * 0.18);
+      const closeToBowl = Math.abs(mouthX - (bowlX + 24)) < 36;
+      nearBowlRef.current = closeToBowl;
       setNearBowl((current) => (current === closeToBowl ? current : closeToBowl));
-      const hungry = status.mood === "hungry" || status.begging;
-      if (!eating && !sitting && !petting && !(hungry && closeToBowl)) {
+      const pleading = status.dueSoon && !feeding;
+      const hungry = feeding || status.mood === "hungry" || status.begging;
+      const resting = sitting || lying || Boolean(grooming);
+      if (!pleading && !eating && !petting && !wantsPets && (feeding || !resting) && !(hungry && closeToBowl)) {
         if (hungry) {
-          const target = bowlSide === "right" ? bowlX - PET_WIDTH * 0.72 : bowlX + 8;
+          const target = bowlSide === "right" ? bowlX - petWidth * 0.72 : bowlX + 8;
           const delta = target - next.x;
           if (Math.abs(delta) > 2) {
             next.dir = delta > 0 ? 1 : -1;
-            next.x += next.dir * 0.06 * dt;
+            next.x += next.dir * (feeding ? 0.72 : 0.06) * dt;
             setFacing(next.dir === 1 ? "right" : "left");
           }
         } else {
@@ -203,11 +269,12 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       node.style.transform = `translate3d(${next.x}px, 0, 0) scale(${sizeRef.current})`;
       if (askRef.current) askRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
       if (petAskRef.current) petAskRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
+      if (dueAskRef.current) dueAskRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [eating, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood]);
+  }, [eating, feeding, grooming, kind, lying, petWidth, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.dueSoon, status.mood, wantsPets]);
 
   useEffect(() => {
     if (!prefs.visible || prefs.minimized || status.mood === "dead") {
@@ -228,59 +295,115 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   }, [petting, prefs.minimized, prefs.visible, status.mood]);
 
   useEffect(() => {
-    if (!prefs.visible || prefs.minimized || status.mood === "dead" || eating) {
+    if (!prefs.visible || prefs.minimized || status.mood === "dead" || eating || feeding) {
       setSitting(false);
+      setLying(false);
+      setGrooming(null);
       return;
     }
-    let sit = false;
+    let rest: "walk" | "sit" | "lie" = "walk";
     let timer = 0;
+    const apply = (next: typeof rest) => {
+      rest = next;
+      setSitting(next === "sit");
+      setLying(next === "lie");
+      if (next === "walk") setGrooming(null);
+    };
     const schedule = () => {
+      const wait = rest === "walk" ? 6400 : rest === "sit" ? 5200 : 5600;
       timer = window.setTimeout(() => {
-        if (!petting) {
-          sit = !sit;
-          setSitting(sit);
+        if (!petting && !wantsPets) {
+          if (rest === "walk") apply(Math.random() < 0.55 ? "sit" : "lie");
+          else apply("walk");
         }
         schedule();
-      }, sit ? 3800 : 7000);
+      }, wait);
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [eating, petting, prefs.minimized, prefs.visible, status.mood]);
+  }, [eating, feeding, petting, prefs.minimized, prefs.visible, status.mood, wantsPets]);
+
+  useEffect(() => {
+    if (!prefs.visible || prefs.minimized || status.mood === "dead" || eating || feeding || petting || wantsPets) {
+      setGrooming(null);
+      return;
+    }
+    if (!sitting) {
+      setGrooming(null);
+      return;
+    }
+    let timer = 0;
+    let active = false;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        active = !active;
+        setGrooming(active ? (Math.random() < 0.5 ? "lick" : "scratch") : null);
+        schedule();
+      }, active ? 2800 : 3400);
+    };
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      setGrooming(null);
+    };
+  }, [eating, feeding, lying, petting, prefs.minimized, prefs.visible, sitting, status.mood, wantsPets]);
 
   useEffect(() => {
     function onFeed(event: Event) {
       const detail = (event as CustomEvent<PetFeedDetail>).detail ?? {};
       const debtName = detail.debtName?.trim();
-      const current = getPetOption(readStoredPetKind());
-      const rect = petRef.current?.getBoundingClientRect();
-      const mouthX = rect
-        ? facing === "right"
-          ? rect.left + rect.width * 0.82
-          : rect.left + rect.width * 0.18
-        : window.innerWidth - 80;
-      const mouthY = rect ? rect.top + rect.height * 0.48 : window.innerHeight - 70;
-      const startX = facing === "right" ? mouthX + 90 : mouthX - 90;
-      const startY = mouthY + 36;
+      const currentName = getPetName(readStoredPetKind());
+      const bowl = bowlRef.current?.getBoundingClientRect();
+      const endX = bowl ? bowl.left + bowl.width / 2 : window.innerWidth - 40;
+      const endY = bowl ? bowl.top + bowl.height * 0.42 : window.innerHeight - 96;
+      const startX = detail.originX ?? endX;
+      const startY = detail.originY ?? Math.max(72, endY - 220);
+      const canAnimate = Boolean(petRef.current) && readPetPrefs().visible && !readPetPrefs().minimized;
 
-      setFood({ startX, startY, endX: mouthX, endY: mouthY });
-      setEating(true);
+      for (const timer of feedTimers.current) window.clearTimeout(timer);
+      feedTimers.current = [];
+      setSitting(false);
+      setLying(false);
+      setGrooming(null);
+      setPetting(false);
+      setFeeding(true);
+      setEating(false);
+      if (canAnimate) setFood({ startX, startY, endX, endY });
       setConfettiOn(true);
       setCongrats(
         debtName
-          ? `¡Felicitaciones! ${current.name} se comió la deuda de ${debtName}.`
-          : `¡Felicitaciones! ${current.name} se comió una deuda.`,
+          ? `¡Felicitaciones! ${currentName} se comió la deuda de ${debtName}.`
+          : `¡Felicitaciones! ${currentName} se comió una deuda.`,
       );
       setStatus((prev) => ({
         ...prev,
         mood: "fed",
         daysSinceFed: 0,
+        begging: false,
         lastPaidAt: new Date().toISOString().slice(0, 10),
         paymentCount: prev.paymentCount + 1,
       }));
-      window.setTimeout(() => setFood(null), 1100);
-      window.setTimeout(() => setEating(false), 1600);
-      window.setTimeout(() => setConfettiOn(false), 4200);
-      window.setTimeout(() => setCongrats(null), PET_CONGRATS_MS);
+      const started = Date.now();
+      const beginMeal = () => {
+        const waited = Date.now() - started;
+        const foodLanded = !canAnimate || waited >= 1050;
+        const arrived = !canAnimate || nearBowlRef.current || waited >= 4500;
+        if (!foodLanded || !arrived) {
+          feedTimers.current.push(window.setTimeout(beginMeal, 40));
+          return;
+        }
+        setFood(null);
+        setEating(true);
+        feedTimers.current.push(
+          window.setTimeout(() => {
+            setEating(false);
+            setFeeding(false);
+          }, 1500),
+        );
+      };
+      feedTimers.current.push(window.setTimeout(beginMeal, canAnimate ? 1050 : 0));
+      feedTimers.current.push(window.setTimeout(() => setConfettiOn(false), 4200));
+      feedTimers.current.push(window.setTimeout(() => setCongrats(null), PET_CONGRATS_MS));
       fetch("/api/pet")
         .then((res) => (res.ok ? res.json() : null))
         .then((data: PetStatus | null) => {
@@ -291,7 +414,36 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
 
     window.addEventListener(PET_FEED_EVENT, onFeed);
     return () => window.removeEventListener(PET_FEED_EVENT, onFeed);
-  }, [facing]);
+  }, []);
+
+  useEffect(() => {
+    if (!food) return;
+    const node = foodRef.current;
+    if (!node) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      node.style.left = `${food.endX}px`;
+      node.style.top = `${food.endY}px`;
+      return;
+    }
+    let frame = 0;
+    const started = performance.now();
+    const duration = 1000;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const ease = t * t * (3 - 2 * t);
+      const x = food.startX + (food.endX - food.startX) * ease;
+      const arc = Math.sin(Math.PI * t) * Math.min(150, 48 + Math.abs(food.endY - food.startY) * 0.22);
+      const y = food.startY + (food.endY - food.startY) * ease - arc;
+      node.style.left = `${x}px`;
+      node.style.top = `${y}px`;
+      node.style.transform = `translate(-50%, -50%) scale(${1 - t * 0.4}) rotate(${t * 28}deg)`;
+      node.style.opacity = `${1 - t * 0.15}`;
+      if (t < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [food]);
 
   useEffect(() => {
     if (!confettiOn) return;
@@ -356,36 +508,55 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     setPickerOpen(false);
   }
 
+  const pleading = status.dueSoon && !feeding && !eating;
+  const bubbleBottom = navHidden ? 92 : 168;
+  const dueBottom = bubbleBottom + (status.begging ? 76 : 0);
+  const petAskBottom = dueNotice ? dueBottom + 76 : bubbleBottom + (status.begging ? 76 : 0);
+
   return (
     <>
       {children}
 
-      {notice ? (
+      {notice || (dueBanner && dueNotice) ? (
         <div className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4" role="status">
           <p className="rounded-2xl bg-[var(--panel)]/95 px-4 py-3 text-center text-sm text-[var(--warn)] shadow-2xl ring-1 ring-white/10">
-            {notice}
+            {dueBanner && dueNotice ? dueNotice : notice}
           </p>
         </div>
       ) : null}
 
-      {status.begging && prefs.visible && !prefs.minimized ? (
+      {showBubbles && status.begging && prefs.visible && !prefs.minimized ? (
         <div
           ref={askRef}
           className="pointer-events-none fixed z-30 max-w-[12rem] rounded-2xl bg-[var(--panel)]/95 px-3 py-2 text-xs text-[var(--ink)] shadow-lg ring-1 ring-white/10"
-          style={{ left: 8, bottom: navHidden ? 92 : 168 }}
+          style={{ left: 8, bottom: bubbleBottom }}
           role="status"
         >
           Tengo hambre. Pagá una deuda.
         </div>
       ) : null}
 
-      {wantsPets && !petting && prefs.visible && !prefs.minimized && status.mood !== "dead" ? (
+      {showBubbles && dueNotice && prefs.visible && !prefs.minimized && status.mood !== "dead" ? (
+        <div
+          ref={dueAskRef}
+          className="pointer-events-none fixed z-30 max-w-[14rem] rounded-2xl bg-[var(--panel)]/95 px-3 py-2 text-xs text-[var(--ink)] shadow-lg ring-1 ring-white/10"
+          style={{
+            left: 8,
+            bottom: dueBottom,
+          }}
+          role="status"
+        >
+          {dueNotice}
+        </div>
+      ) : null}
+
+      {showBubbles && wantsPets && !petting && prefs.visible && !prefs.minimized && status.mood !== "dead" ? (
         <div
           ref={petAskRef}
           className="pointer-events-none fixed z-30 max-w-[12rem] rounded-2xl bg-[var(--panel)]/95 px-3 py-2 text-xs text-[var(--ink)] shadow-lg ring-1 ring-white/10"
           style={{
             left: 8,
-            bottom: status.begging ? (navHidden ? 156 : 232) : navHidden ? 118 : 194,
+            bottom: petAskBottom,
           }}
           role="status"
         >
@@ -411,28 +582,22 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
 
       {food ? (
         <span
-          className="pet-food pointer-events-none fixed z-40 text-2xl"
+          ref={foodRef}
+          className="pet-food pointer-events-none fixed z-40"
           style={{
             left: food.startX,
             top: food.startY,
-            // The keyframes keep the bill centered; travel is applied by transitioning to the mouth.
             animation: "none",
-            transition: "left 1s ease-in, top 1s ease-in, transform 1s ease-in, opacity 1s ease-in",
-          }}
-          ref={(node) => {
-            if (!node) return;
-            window.requestAnimationFrame(() => {
-              window.requestAnimationFrame(() => {
-                node.style.left = `${food.endX}px`;
-                node.style.top = `${food.endY}px`;
-                node.style.transform = "translate(-50%, -50%) scale(0.35)";
-                node.style.opacity = "0.15";
-              });
-            });
+            transform: "translate(-50%, -50%)",
           }}
           aria-hidden
         >
-          🧾
+          <svg viewBox="0 0 28 22" className="h-7 w-8 drop-shadow">
+            <ellipse cx="14" cy="12" rx="11" ry="8" fill="#c4844c" />
+            <ellipse cx="10" cy="10" rx="3.1" ry="2.1" fill="#8a5a32" />
+            <ellipse cx="17.5" cy="13" rx="3.3" ry="2.1" fill="#6f4528" />
+            <ellipse cx="14" cy="14.5" rx="2.4" ry="1.6" fill="#a56a3c" />
+          </svg>
         </span>
       ) : null}
 
@@ -442,22 +607,22 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           className={`fixed right-3 z-30 rounded-full bg-[var(--panel)]/90 px-3 py-2 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10 ${navHidden ? "bottom-3" : "bottom-[5.25rem]"}`}
           onClick={() => savePetPrefs({ minimized: false })}
         >
-          Mostrar {pet.name}
+          Mostrar {petName}
         </button>
       ) : null}
 
       {prefs.visible && !prefs.minimized ? (
-        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-28 ${petBottom}`}>
+        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 ${kind === "cat" ? "h-40" : "h-32"} ${petBottom}`}>
           <button
             ref={petRef}
             type="button"
             className="pointer-events-auto absolute bottom-1 left-0 border-0 bg-transparent p-0"
             style={{
-              width: PET_WIDTH,
-              height: PET_HEIGHT,
+              width: petWidth,
+              height: petHeight,
               transformOrigin: "bottom center",
             }}
-            aria-label={`${pet.name}. ${petStatusLabel(status, pet.name)} Un toque la acaricia. Mantené presionado para minimizar o cambiar de mascota.`}
+            aria-label={`${petName}. ${petStatusLabel(status, petName)} Un toque la acaricia. Mantené presionado para minimizar o cambiar de mascota.`}
             onPointerDown={(event) => {
               window.clearTimeout(strokeRef.current.timer);
               const startX = event.clientX;
@@ -481,6 +646,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               press.active = false;
               if (press.long || press.moved || status.mood === "dead") return;
               setSitting(false);
+              setLying(false);
+              setGrooming(null);
               setPetting(true);
               setWantsPets(false);
               setPickerOpen(false);
@@ -488,8 +655,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               setHearts((current) => [...current.slice(-4), { id, dx: (current.length % 3) * 10 - 8 }]);
               window.setTimeout(() => {
                 setHearts((current) => current.filter((heart) => heart.id !== id));
-              }, 900);
-              window.setTimeout(() => setPetting(false), 700);
+              }, 1400);
+              window.setTimeout(() => setPetting(false), 2200);
             }}
             onPointerCancel={() => {
               window.clearTimeout(strokeRef.current.timer);
@@ -504,16 +671,29 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               mood={status.mood}
               look={look}
               eating={eating}
-              sitting={sitting && !grabbing}
+              sitting={sitting && !grabbing && !lying}
+              lying={lying && !grabbing}
               petting={petting}
               grabbing={grabbing}
               happy={status.happy}
-              walking={!eating && !sitting && !petting && !grabbing && status.mood !== "dead"}
-              facing={facing}
+              pleading={pleading}
+              cute={wantsPets && !petting && !pleading}
+              grooming={grooming}
+              walking={
+                !eating &&
+                !petting &&
+                !grabbing &&
+                !wantsPets &&
+                !grooming &&
+                status.mood !== "dead" &&
+                (feeding || (!sitting && !lying))
+              }
+              facing={pleading || wantsPets || petting ? "user" : facing}
             />
           </button>
-          {status.mood !== "dead" ? (
+          {(status.mood !== "dead" || feeding) && !pleading ? (
             <div
+              ref={bowlRef}
               className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}
               aria-hidden
             >

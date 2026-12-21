@@ -1,15 +1,21 @@
+import { daysUntilDue } from "@/lib/money";
+
 export const PET_HUNGRY_AFTER_DAYS = 2;
 export const PET_DEATH_AFTER_DAYS = 3;
 export const PET_FEED_EVENT = "debtia:pet-feed";
 export const PET_KIND_EVENT = "debtia:pet-kind";
 export const PET_PREFS_EVENT = "debtia:pet-prefs";
 export const PET_APPEARANCE_EVENT = "debtia:pet-appearance";
+export const PET_NAMES_EVENT = "debtia:pet-names";
 export const PET_KIND_STORAGE_KEY = "debtia.petKind";
 export const PET_VISIBLE_STORAGE_KEY = "debtia.petVisible";
 export const PET_MINIMIZED_STORAGE_KEY = "debtia.petMinimized";
 export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
+export const PET_NAMES_STORAGE_KEY = "debtia.petNames";
 export const DEFAULT_PET_KIND = "cat" as const;
 export const PET_CONGRATS_MS = 8000;
+export const PET_NAME_MAX = 20;
+export const PET_DUE_SOON_DAYS = 5;
 
 export const PET_OPTIONS = [
   { id: "cat", label: "Gatito", name: "Michi", emoji: "🐱" },
@@ -20,6 +26,12 @@ export const PET_OPTIONS = [
 export type PetKind = (typeof PET_OPTIONS)[number]["id"];
 export type PetMood = "waiting" | "fed" | "hungry" | "dead";
 
+export type PetPaymentAlert = {
+  name: string;
+  dueDate: string;
+  days: number;
+};
+
 export type PetStatus = {
   mood: PetMood;
   lastPaidAt: string | null;
@@ -29,6 +41,8 @@ export type PetStatus = {
   unpaidThisMonth: number;
   happy: boolean;
   begging: boolean;
+  dueSoon: boolean;
+  alerts: PetPaymentAlert[];
   size: number;
   carried: number;
 };
@@ -38,10 +52,16 @@ export type PetCareStats = {
   unpaidThisMonth: number;
   paymentsThisMonth: number;
   carried: number;
+  dueSoon: boolean;
+  alerts: PetPaymentAlert[];
 };
+
+export type PetNames = Record<PetKind, string>;
 
 export type PetFeedDetail = {
   debtName?: string;
+  originX?: number;
+  originY?: number;
 };
 
 export type PetPrefs = {
@@ -62,7 +82,6 @@ export type CatStyle = (typeof CAT_STYLES)[number]["id"];
 
 export type PetLook = {
   fur: string;
-  eyes: string;
   catStyle: CatStyle;
 };
 
@@ -79,20 +98,10 @@ export const FUR_SWATCHES = [
   { id: "lila", label: "Lila", value: "#b7a3c9" },
 ] as const;
 
-export const EYE_SWATCHES = [
-  { id: "ambar", label: "Ámbar", value: "#d39a2e" },
-  { id: "verde", label: "Verde", value: "#6f9a45" },
-  { id: "azul", label: "Azul", value: "#4f86b8" },
-  { id: "miel", label: "Miel", value: "#b56a2b" },
-  { id: "cobre", label: "Cobre", value: "#a85a32" },
-  { id: "gris", label: "Gris", value: "#7d8b86" },
-  { id: "oscuro", label: "Oscuro", value: "#2a211c" },
-] as const;
-
 export const DEFAULT_PET_LOOKS: PetLooks = {
-  cat: { fur: "#e39a55", eyes: "#d39a2e", catStyle: "clasico" },
-  dog: { fur: "#c4844c", eyes: "#5c3b24", catStyle: "clasico" },
-  bunny: { fur: "#f3eee8", eyes: "#7a4554", catStyle: "clasico" },
+  cat: { fur: "#e39a55", catStyle: "clasico" },
+  dog: { fur: "#c4844c", catStyle: "clasico" },
+  bunny: { fur: "#f3eee8", catStyle: "clasico" },
 };
 
 export function isCatStyle(value: string | null | undefined): value is CatStyle {
@@ -109,33 +118,6 @@ export function normalizeHex(value: string | null | undefined, fallback: string)
   return fallback;
 }
 
-function hexToRgb(hex: string) {
-  return {
-    r: Number.parseInt(hex.slice(1, 3), 16),
-    g: Number.parseInt(hex.slice(3, 5), 16),
-    b: Number.parseInt(hex.slice(5, 7), 16),
-  };
-}
-
-function clampByte(value: number) {
-  return Math.max(0, Math.min(255, Math.round(value)));
-}
-
-export function mixHex(from: string, to: string, amount: number): string {
-  const a = hexToRgb(normalizeHex(from, "#000000"));
-  const b = hexToRgb(normalizeHex(to, "#000000"));
-  const t = Math.max(0, Math.min(1, amount));
-  const channel = (start: number, end: number) =>
-    clampByte(start + (end - start) * t)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${channel(a.r, b.r)}${channel(a.g, b.g)}${channel(a.b, b.b)}`;
-}
-
-export function shadeHex(hex: string, amount: number): string {
-  return amount >= 0 ? mixHex(hex, "#ffffff", amount) : mixHex(hex, "#1a120e", -amount);
-}
-
 function defaultLook(kind: PetKind): PetLook {
   return { ...DEFAULT_PET_LOOKS[kind] };
 }
@@ -146,7 +128,6 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   const record = value as Partial<PetLook>;
   return {
     fur: normalizeHex(record.fur, fallback.fur),
-    eyes: normalizeHex(record.eyes, fallback.eyes),
     catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
   };
 }
@@ -199,6 +180,96 @@ export function isPetKind(value: string | null | undefined): value is PetKind {
 
 export function getPetOption(kind: PetKind) {
   return PET_OPTIONS.find((option) => option.id === kind) ?? PET_OPTIONS[0];
+}
+
+export function defaultPetNames(): PetNames {
+  return {
+    cat: getPetOption("cat").name,
+    dog: getPetOption("dog").name,
+    bunny: getPetOption("bunny").name,
+  };
+}
+
+export function normalizePetName(value: string | null | undefined, fallback: string) {
+  const name = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PET_NAME_MAX);
+  return name || fallback;
+}
+
+export function readPetNames(): PetNames {
+  const defaults = defaultPetNames();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(PET_NAMES_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<PetKind, unknown>>;
+    return {
+      cat: normalizePetName(typeof parsed.cat === "string" ? parsed.cat : "", defaults.cat),
+      dog: normalizePetName(typeof parsed.dog === "string" ? parsed.dog : "", defaults.dog),
+      bunny: normalizePetName(typeof parsed.bunny === "string" ? parsed.bunny : "", defaults.bunny),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function getPetName(kind: PetKind = readStoredPetKind()) {
+  return readPetNames()[kind];
+}
+
+export function petNamesSnapshot() {
+  return JSON.stringify(readPetNames());
+}
+
+export function defaultPetNamesSnapshot() {
+  return JSON.stringify(defaultPetNames());
+}
+
+export function savePetName(kind: PetKind, value: string) {
+  if (typeof window === "undefined") return;
+  const current = readPetNames();
+  const next: PetNames = {
+    ...current,
+    [kind]: normalizePetName(value, defaultPetNames()[kind]),
+  };
+  window.localStorage.setItem(PET_NAMES_STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent<PetNames>(PET_NAMES_EVENT, { detail: next }));
+}
+
+export function collectPaymentAlerts(
+  items: { name?: string | null; due_date?: string | null; remaining_amount?: number | string | null }[],
+  now = new Date(),
+): PetPaymentAlert[] {
+  return items
+    .flatMap((item) => {
+      if (Number(item.remaining_amount) <= 0) return [];
+      const days = daysUntilDue(item.due_date, now);
+      if (days == null || days > PET_DUE_SOON_DAYS) return [];
+      const name = String(item.name ?? "").trim() || "una deuda";
+      const dueDate = String(item.due_date ?? "").slice(0, 10);
+      return [{ name, dueDate, days }];
+    })
+    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name, "es"))
+    .slice(0, 6);
+}
+
+function whenDue(days: number) {
+  if (days < -1) return `venció hace ${Math.abs(days)} días`;
+  if (days === -1) return "venció ayer";
+  if (days === 0) return "vence hoy";
+  if (days === 1) return "vence mañana";
+  return `vence en ${days} días`;
+}
+
+export function petPaymentAlertText(petName: string, alerts: PetPaymentAlert[]) {
+  if (!alerts.length) return "";
+  const first = alerts[0];
+  if (alerts.length === 1) {
+    return `${petName} te avisa: ${first.name} ${whenDue(first.days)}.`;
+  }
+  return `${petName} te avisa: hay ${alerts.length} pagos cerca. ${first.name} ${whenDue(first.days)}.`;
 }
 
 export function readStoredPetKind(): PetKind {
@@ -268,18 +339,23 @@ export function buildPetStatus(
   lastPaidAt: string | null,
   paymentCount: number,
   today = new Date(),
-  care: PetCareStats = { paidThisMonth: 0, unpaidThisMonth: 0, paymentsThisMonth: 0, carried: 0 },
+  care: PetCareStats = {
+    paidThisMonth: 0,
+    unpaidThisMonth: 0,
+    paymentsThisMonth: 0,
+    carried: 0,
+    dueSoon: false,
+    alerts: [],
+  },
 ): PetStatus {
   const base = moodFromLastPayment(lastPaidAt, today);
   const unfedThisMonth = care.paymentsThisMonth <= 0;
+  const fedToday = base.daysSinceFed === 0 && base.mood !== "dead";
+  const needsCare = unfedThisMonth || care.unpaidThisMonth >= 3;
   const mood: PetMood =
-    base.mood === "dead"
-      ? "dead"
-      : unfedThisMonth || care.unpaidThisMonth >= 3
-        ? "hungry"
-        : base.mood;
+    base.mood === "dead" ? "dead" : fedToday ? "fed" : needsCare ? "hungry" : base.mood;
   const happy = !unfedThisMonth && care.unpaidThisMonth === 0 && care.paidThisMonth > 0;
-  const begging = mood !== "dead" && (unfedThisMonth || care.unpaidThisMonth >= 3);
+  const begging = mood !== "dead" && !fedToday && needsCare;
   return {
     lastPaidAt,
     paymentCount,
@@ -289,6 +365,8 @@ export function buildPetStatus(
     unpaidThisMonth: care.unpaidThisMonth,
     happy,
     begging,
+    dueSoon: mood !== "dead" && care.dueSoon,
+    alerts: mood !== "dead" ? care.alerts : [],
     size: petSizeFromPayments(care.paymentsThisMonth),
     carried: care.carried,
   };
@@ -297,6 +375,15 @@ export function buildPetStatus(
 export function feedDebtPet(detail: PetFeedDetail = {}) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<PetFeedDetail>(PET_FEED_EVENT, { detail }));
+}
+
+export function feedOrigin(element: HTMLElement | null | undefined): Pick<PetFeedDetail, "originX" | "originY"> {
+  if (!element) return {};
+  const rect = element.getBoundingClientRect();
+  return {
+    originX: rect.left + rect.width / 2,
+    originY: rect.top + rect.height / 2,
+  };
 }
 
 export function petStatusLabel(status: PetStatus, petName: string): string {

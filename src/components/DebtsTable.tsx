@@ -6,7 +6,7 @@ import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
-import { feedDebtPet } from "@/lib/pet";
+import { feedDebtPet, feedOrigin } from "@/lib/pet";
 
 export function DebtsTable({ items }: { items: MonthItem[] }) {
   const router = useRouter();
@@ -30,9 +30,10 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
     router.refresh();
   }
 
-  async function markFullyPaid(item: MonthItem) {
+  async function markFullyPaid(item: MonthItem, button: HTMLElement) {
     const remaining = Math.max(0, Number(item.remaining_amount));
     if (remaining <= 0) return;
+    const origin = feedOrigin(button);
     setBusy(item.id);
     const res = await fetch("/api/payments", {
       method: "POST",
@@ -40,7 +41,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
       body: JSON.stringify({ monthItemId: item.id, amount: remaining, note: "Pago completo" }),
     });
     setBusy(null);
-    if (res.ok) feedDebtPet({ debtName: item.name });
+    if (res.ok) feedDebtPet({ debtName: item.name, ...origin });
     router.refresh();
   }
 
@@ -126,7 +127,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                       <button
                         type="button"
                         disabled={busy === item.id || Number(item.remaining_amount) <= 0}
-                        onClick={() => markFullyPaid(item)}
+                        onClick={(event) => markFullyPaid(item, event.currentTarget)}
                         className="rounded-md bg-[var(--chip)] px-3 py-1.5 text-[var(--ink)] disabled:opacity-40 hover:brightness-110"
                       >
                         {busy === item.id ? "…" : "Pagar todo"}

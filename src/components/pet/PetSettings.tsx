@@ -5,24 +5,30 @@ import { PetMascot } from "@/components/pet/PetMascot";
 import {
   CAT_STYLES,
   DEFAULT_PET_KIND,
-  EYE_SWATCHES,
   FUR_SWATCHES,
   PET_APPEARANCE_EVENT,
   PET_KIND_EVENT,
+  PET_NAME_MAX,
+  PET_NAMES_EVENT,
   PET_OPTIONS,
   PET_PREFS_EVENT,
   defaultPetLooksSnapshot,
+  defaultPetNamesSnapshot,
   getPetOption,
   petLooksSnapshot,
+  petNamesSnapshot,
   petStatusLabel,
+  readPetNames,
   readPetPrefs,
   readStoredPetKind,
   savePetKind,
   savePetLook,
+  savePetName,
   savePetPrefs,
   type CatStyle,
   type PetKind,
   type PetLook,
+  type PetNames,
   type PetPrefs,
   type PetStatus,
 } from "@/lib/pet";
@@ -59,6 +65,46 @@ function subscribeLooks(onStoreChange: () => void) {
   };
 }
 
+function subscribeNames(onStoreChange: () => void) {
+  window.addEventListener(PET_NAMES_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_NAMES_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function PetNameForm({ kind, petName }: { kind: PetKind; petName: string }) {
+  const [draftName, setDraftName] = useState(petName);
+  const label = getPetOption(kind).label.toLowerCase();
+
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        savePetName(kind, draftName);
+      }}
+    >
+      <label className="block text-sm text-[var(--muted)]">
+        Nombre de {label}
+        <span className="mt-1 flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+            value={draftName}
+            maxLength={PET_NAME_MAX}
+            aria-label={`Nombre de ${label}`}
+            onChange={(event) => setDraftName(event.target.value)}
+          />
+          <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white">
+            Guardar nombre
+          </button>
+        </span>
+      </label>
+    </form>
+  );
+}
+
 export function PetSettings() {
   const prefsKey = useSyncExternalStore(subscribePrefs, prefsSnapshot, () => "1:0");
   const [visibleFlag, minimizedFlag] = prefsKey.split(":");
@@ -70,7 +116,9 @@ export function PetSettings() {
   const kind = useSyncExternalStore(subscribeKind, readStoredPetKind, () => DEFAULT_PET_KIND);
   const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind];
-  const pet = getPetOption(kind);
+  const namesKey = useSyncExternalStore(subscribeNames, petNamesSnapshot, defaultPetNamesSnapshot);
+  const names = JSON.parse(namesKey) as PetNames;
+  const petName = names[kind] ?? readPetNames()[kind];
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +136,7 @@ export function PetSettings() {
   return (
     <div className="space-y-4 rounded-2xl bg-[var(--panel)] p-4 ring-1 ring-white/10">
       <p className="text-sm text-[var(--muted)]">
-        La mascota camina por la pantalla y come cada deuda que pagás. El color, los ojos y el estilo se aplican al instante.
+        La mascota camina por la pantalla y come cada deuda que pagás. El color y el estilo se aplican al instante.
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Elegir mascota">
         {PET_OPTIONS.map((option) => {
@@ -109,8 +157,10 @@ export function PetSettings() {
         })}
       </div>
 
+      <PetNameForm key={kind} kind={kind} petName={petName} />
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex h-32 w-44 items-end justify-center rounded-2xl bg-black/20">
+        <div className="flex h-40 w-52 items-end justify-center rounded-2xl bg-black/20">
           <PetMascot
             kind={kind}
             mood={status?.mood ?? "fed"}
@@ -120,18 +170,16 @@ export function PetSettings() {
           />
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          <ColorPicker
-            label="Color de la mascota"
-            value={look.fur}
-            swatches={FUR_SWATCHES}
-            onChange={(fur) => savePetLook(kind, { fur })}
-          />
-          <ColorPicker
-            label="Color de los ojos"
-            value={look.eyes}
-            swatches={EYE_SWATCHES}
-            onChange={(eyes) => savePetLook(kind, { eyes })}
-          />
+          {kind !== "cat" || look.catStyle === "clasico" ? (
+            <ColorPicker
+              label="Color de la mascota"
+              value={look.fur}
+              swatches={FUR_SWATCHES}
+              onChange={(fur) => savePetLook(kind, { fur })}
+            />
+          ) : (
+            <p className="text-sm text-[var(--muted)]">El color del pelaje se elige en el estilo Clásico.</p>
+          )}
           {kind === "cat" ? (
             <div>
               <p className="mb-2 text-sm text-[var(--muted)]">Estilo del gatito</p>
@@ -176,7 +224,7 @@ export function PetSettings() {
         Minimizar mascota
       </label>
       {status ? (
-        <p className="text-sm text-[var(--muted)]">{petStatusLabel(status, pet.name)}</p>
+        <p className="text-sm text-[var(--muted)]">{petStatusLabel(status, petName)}</p>
       ) : null}
     </div>
   );
