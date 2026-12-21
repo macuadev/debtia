@@ -21,7 +21,10 @@ export const PET_CONGRATS_MS = 8000;
 export const PET_EAT_MS = 3200;
 export const PET_NAME_MAX = 20;
 export const BOWL_NAME_MAX = 12;
-export const BOWL_DRAWING_MAX = 280_000;
+export const BOWL_DRAWING_MAX = 600_000;
+export const BOWL_SCALE_MIN = 0.7;
+export const BOWL_SCALE_MAX = 1.4;
+export const PET_DRAWING_MAX = 280_000;
 export const PET_SCALE_MIN = 0.42;
 export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
@@ -110,11 +113,24 @@ export const DOG_BREEDS = [
 
 export type DogBreed = (typeof DOG_BREEDS)[number]["id"];
 
+export const PET_ZONES = [
+  { id: "back", label: "Espalda" },
+  { id: "ears", label: "Orejas" },
+  { id: "paws", label: "Patas" },
+] as const;
+
+export type PetZone = (typeof PET_ZONES)[number]["id"];
+/** Hex color per body zone. A missing zone keeps the fur. */
+export type PetZones = Partial<Record<PetZone, string>>;
+
 export type PetLook = {
   fur: string;
   catStyle: CatStyle;
   pattern: PetPattern;
   dogBreed: DogBreed;
+  zones?: PetZones;
+  /** PNG data URL painted over the back. */
+  drawing?: string;
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
@@ -124,6 +140,7 @@ export type BowlLook = {
   letterColor: string;
   name: string;
   drawing: string;
+  scale: number;
 };
 
 export const DEFAULT_BOWL_LOOK: BowlLook = {
@@ -131,6 +148,7 @@ export const DEFAULT_BOWL_LOOK: BowlLook = {
   letterColor: "#6a3d28",
   name: "",
   drawing: "",
+  scale: 1,
 };
 
 export const BOWL_SWATCHES = [
@@ -187,16 +205,38 @@ function defaultLook(kind: PetKind): PetLook {
   return { ...DEFAULT_PET_LOOKS[kind] };
 }
 
+function parseZones(value: unknown): PetZones | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  const zones: PetZones = {};
+  for (const { id } of PET_ZONES) {
+    const raw = record[id];
+    const color = typeof raw === "string" ? normalizeHex(raw, "") : "";
+    if (color) zones[id] = color;
+  }
+  return Object.keys(zones).length ? zones : undefined;
+}
+
+export function normalizePetDrawing(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("data:image/png;base64,")) return "";
+  return value.length > PET_DRAWING_MAX ? "" : value;
+}
+
 function parseLook(kind: PetKind, value: unknown): PetLook {
   const fallback = defaultLook(kind);
   if (!value || typeof value !== "object") return fallback;
   const record = value as Partial<PetLook>;
-  return {
+  const look: PetLook = {
     fur: normalizeHex(record.fur, fallback.fur),
     catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
     pattern: isPetPattern(record.pattern) ? record.pattern : fallback.pattern,
     dogBreed: isDogBreed(record.dogBreed) ? record.dogBreed : fallback.dogBreed,
   };
+  const zones = parseZones(record.zones);
+  if (zones) look.zones = zones;
+  const drawing = normalizePetDrawing(record.drawing);
+  if (drawing) look.drawing = drawing;
+  return look;
 }
 
 export function readPetLooks(): PetLooks {
@@ -235,7 +275,23 @@ export function defaultPetLooksSnapshot(): string {
 export function savePetLook(kind: PetKind, patch: Partial<PetLook>) {
   if (typeof window === "undefined") return;
   const current = readPetLooks();
-  const nextLook = parseLook(kind, { ...current[kind], ...patch });
+  const merged: PetLook = { ...current[kind], ...patch };
+  // Zone patches merge onto the stored look so rapid swatch clicks do not clobber each other.
+  if (patch.zones) {
+    const zones: PetZones = { ...current[kind].zones };
+    for (const { id } of PET_ZONES) {
+      if (!(id in patch.zones)) continue;
+      const color = patch.zones[id];
+      if (color) zones[id] = color;
+      else delete zones[id];
+    }
+    merged.zones = zones;
+  }
+  if (patch.drawing !== undefined && patch.drawing !== "" && !normalizePetDrawing(patch.drawing)) {
+    merged.drawing = current[kind].drawing;
+  }
+  if (patch.drawing === "") delete merged.drawing;
+  const nextLook = parseLook(kind, merged);
   const next: PetLooks = { ...current, [kind]: nextLook };
   window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent<PetLooks>(PET_APPEARANCE_EVENT, { detail: next }));
@@ -346,10 +402,21 @@ export function readStoredPetKind(): PetKind {
 }
 
 export function normalizeBowlName(value: string | null | undefined) {
-  return String(value ?? "")
+  const name = String(value ?? "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, BOWL_NAME_MAX);
+    .trim();
+  let result = "";
+  // Cut on whole graphemes so an emoji at the limit is not split in half.
+  for (const { segment } of new Intl.Segmenter().segment(name)) {
+    if (result.length + segment.length > BOWL_NAME_MAX) break;
+    result += segment;
+  }
+  return result;
+}
+
+export function clampBowlScale(value: unknown) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_BOWL_LOOK.scale;
+  return Math.min(BOWL_SCALE_MAX, Math.max(BOWL_SCALE_MIN, value));
 }
 
 export function normalizeBowlDrawing(value: unknown) {
@@ -370,6 +437,7 @@ export function readBowlLook(): BowlLook {
       letterColor: normalizeHex(parsed.letterColor, DEFAULT_BOWL_LOOK.letterColor),
       name: normalizeBowlName(parsed.name),
       drawing: normalizeBowlDrawing(parsed.drawing),
+      scale: clampBowlScale(parsed.scale),
     };
   } catch {
     return { ...DEFAULT_BOWL_LOOK };
@@ -397,6 +465,7 @@ export function saveBowlLook(patch: Partial<BowlLook>) {
         : patch.drawing === ""
           ? ""
           : normalizeBowlDrawing(patch.drawing) || current.drawing,
+    scale: clampBowlScale(patch.scale ?? current.scale),
   };
   window.localStorage.setItem(PET_BOWL_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent<BowlLook>(PET_BOWL_EVENT, { detail: next }));

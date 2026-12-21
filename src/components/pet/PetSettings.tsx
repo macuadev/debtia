@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BowlPainter } from "@/components/pet/BowlPainter";
-import { PetBowl } from "@/components/pet/PetBowl";
+import { BowlStudio } from "@/components/pet/BowlStudio";
 import { PetMascot } from "@/components/pet/PetMascot";
+import { PetZonePainter } from "@/components/pet/PetZonePainter";
 import {
   BOWL_NAME_MAX,
   BOWL_SWATCHES,
@@ -302,6 +302,8 @@ export function PetSettings() {
         </div>
       </div>
 
+      <PetZonePainter key={kind} look={look} onChange={(patch) => savePetLook(kind, patch)} />
+
       <label className="block text-sm text-[var(--muted)]">
         Tamaño de la mascota
         <span className="mt-2 flex items-center gap-3">
@@ -320,13 +322,13 @@ export function PetSettings() {
       </label>
 
       <div className="space-y-3 rounded-xl bg-black/15 p-3">
-        <div className="flex items-center gap-3">
-          <PetBowl filled look={{ ...bowlLook, name: bowlNameValue }} compact />
-          <div>
-            <p className="text-sm text-[var(--ink)]">Platito</p>
-            <p className="text-xs text-[var(--muted)]">Pintalo, escribí el nombre, poné corazones o dibujá lo que quieras.</p>
-          </div>
+        <div>
+          <p className="text-sm text-[var(--ink)]">Platito</p>
+          <p className="text-xs text-[var(--muted)]">
+            Giralo, cambiale el tamaño, escribí el nombre y decoralo con letras, emojis, corazones o dibujos.
+          </p>
         </div>
+        <BowlStudio look={{ ...bowlLook, name: bowlNameValue }} onChange={saveBowlLook} />
         <ColorPicker
           label="Color del platito"
           value={bowlLook.color}
@@ -363,13 +365,6 @@ export function PetSettings() {
             </span>
           </label>
         </form>
-        <div className="flex justify-center rounded-xl bg-black/20 py-2">
-          <PetBowl filled look={{ ...bowlLook, name: bowlNameValue }} compact />
-        </div>
-        <BowlPainter
-          look={{ ...bowlLook, name: bowlNameValue }}
-          onDrawingChange={(drawing) => saveBowlLook({ drawing })}
-        />
       </div>
 
       <label className="flex items-center gap-2 text-sm">

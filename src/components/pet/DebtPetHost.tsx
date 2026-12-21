@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { navHiddenSnapshot, subscribeNav } from "@/components/AppNav";
 import { FoodIcon } from "@/components/pet/FoodIcon";
-import { PetBowl } from "@/components/pet/PetBowl";
+import { PET_BOWL_WIDTH, PetBowl } from "@/components/pet/PetBowl";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
@@ -172,7 +172,10 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const petHeight = (kind === "cat" ? CAT_HEIGHT : PET_HEIGHT) * displayScale * bodyBoost;
   const navHidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
   const pathname = usePathname();
-  const showBubbles = pathname !== "/ajustes";
+  const onSettings = pathname === "/ajustes";
+  // Settings already shows the mascot and bowl editors; the floating pet would steal pointer hits.
+  const showBubbles = !onSettings;
+  const showFloatingPet = !onSettings;
   const petBottom = navHidden ? "bottom-0" : "bottom-[4.75rem]";
   const [eating, setEating] = useState(false);
   const [feeding, setFeeding] = useState(false);
@@ -641,7 +644,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     <>
       {children}
 
-      {notice || (dueBanner && dueNotice) ? (
+      {showFloatingPet && (notice || (dueBanner && dueNotice)) ? (
         <div className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4" role="status">
           <p className="rounded-2xl bg-[var(--panel)]/95 px-4 py-3 text-center text-sm text-[var(--warn)] shadow-2xl ring-1 ring-white/10">
             {dueBanner && dueNotice ? dueNotice : notice}
@@ -720,7 +723,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
         </span>
       ) : null}
 
-      {prefs.visible && prefs.minimized ? (
+      {showFloatingPet && prefs.visible && prefs.minimized ? (
         <button
           type="button"
           className={`fixed right-3 z-30 rounded-full bg-[var(--panel)]/90 px-3 py-2 text-sm text-[var(--ink)] shadow-lg ring-1 ring-white/10 ${navHidden ? "bottom-3" : "bottom-[5.25rem]"}`}
@@ -730,7 +733,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
         </button>
       ) : null}
 
-      {prefs.visible && !prefs.minimized ? (
+      {showFloatingPet && prefs.visible && !prefs.minimized ? (
         <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-72 ${petBottom}`}>
           <button
             ref={petRef}
@@ -845,7 +848,9 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           {(status.mood !== "dead" || feeding) && !pleading ? (
             <div
               ref={bowlRef}
-              className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}
+              className="pointer-events-none absolute bottom-1"
+              // Keeps the bowl centered on the same spot at every size, where the pet goes to eat.
+              style={{ [bowlSide]: 16 + (PET_BOWL_WIDTH * (1 - bowlLook.scale)) / 2 }}
               aria-hidden
             >
               <PetBowl filled={status.mood !== "hungry" || feeding || eating} look={bowlLook} />

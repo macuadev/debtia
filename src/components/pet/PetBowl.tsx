@@ -5,6 +5,10 @@ import * as THREE from "three";
 import { BOWL_ART_HEIGHT, BOWL_ART_WIDTH, loadBowlDrawing, paintBowlArt } from "@/lib/bowl-art";
 import { DEFAULT_BOWL_LOOK, type BowlLook } from "@/lib/pet";
 
+export const PET_BOWL_WIDTH = 160;
+export const PET_BOWL_HEIGHT = 96;
+const BOWL_SEGMENTS = 64;
+
 function shade(hex: string, amount: number) {
   const color = new THREE.Color(hex);
   color.offsetHSL(0, 0, amount);
@@ -33,11 +37,25 @@ function addKibble(group: THREE.Group) {
   }
 }
 
-function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void) {
-  if (!look.name && !look.drawing) return;
-  const canvas = document.createElement("canvas");
-  canvas.width = BOWL_ART_WIDTH;
-  canvas.height = BOWL_ART_HEIGHT;
+// Follows the outer ceramic wall just outside it, spaced evenly so the art is not
+// squeezed where the profile has shorter segments.
+function bowlArtProfile() {
+  const wall = new THREE.Path()
+    .moveTo(0.0467, 0.012)
+    .lineTo(0.05, 0.014)
+    .lineTo(0.07, 0.026)
+    .lineTo(0.08, 0.044)
+    .lineTo(0.0833, 0.054);
+  return wall.getSpacedPoints(24).map((point) => new THREE.Vector2(point.x + 0.0006, point.y));
+}
+
+function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void, artCanvas?: HTMLCanvasElement) {
+  if (!artCanvas && !look.name && !look.drawing) return;
+  const canvas = artCanvas ?? document.createElement("canvas");
+  if (!artCanvas) {
+    canvas.width = BOWL_ART_WIDTH;
+    canvas.height = BOWL_ART_HEIGHT;
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -47,23 +65,16 @@ function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void) {
     roughness: 0.36,
     metalness: 0.02,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
-  const profile = [
-    new THREE.Vector2(0.048, 0.012),
-    new THREE.Vector2(0.058, 0.02),
-    new THREE.Vector2(0.074, 0.03),
-    new THREE.Vector2(0.083, 0.042),
-    new THREE.Vector2(0.0865, 0.053),
-  ];
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), material);
-  // Lathe u=0 faces +Z. The name is painted at the canvas center, so turn the
-  // shell until that center faces the camera. A negative X scale keeps the
-  // letters readable from outside instead of mirrored.
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(bowlArtProfile(), BOWL_SEGMENTS), material);
+  // Lathe u=0 faces +Z and u grows to the viewer's right. Half a turn puts the
+  // canvas center, where the name is painted, in front.
   mesh.rotation.y = Math.PI;
-  mesh.scale.x = -1;
   mesh.renderOrder = 1;
   group.add(mesh);
+  group.userData.artMesh = mesh;
+  // A caller that passes its own canvas also paints it.
+  if (artCanvas) return;
 
   let cancelled = false;
   const paint = (drawing?: CanvasImageSource | null) => {
@@ -81,6 +92,7 @@ function addBowlArt(group: THREE.Group, look: BowlLook, onReady?: () => void) {
   };
 }
 
+// Size is left out on purpose: it is applied without rebuilding the bowl.
 export function bowlLookKey(look: BowlLook) {
   return `${look.color}|${look.letterColor}|${look.name}|${look.drawing}`;
 }
@@ -103,7 +115,12 @@ export function disposeBowlObject(root: THREE.Object3D) {
   });
 }
 
-export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK, onReady?: () => void) {
+export function makePetBowl(
+  filled: boolean,
+  look: BowlLook = DEFAULT_BOWL_LOOK,
+  onReady?: () => void,
+  artCanvas?: HTMLCanvasElement,
+) {
   const group = new THREE.Group();
   const ceramic = new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.32, metalness: 0.05 });
   const lip = new THREE.MeshStandardMaterial({ color: shade(look.color, -0.12), roughness: 0.4, metalness: 0.04 });
@@ -122,7 +139,7 @@ export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK,
     new THREE.Vector2(0.032, 0.02),
     new THREE.Vector2(0.0, 0.018),
   ];
-  const shell = new THREE.Mesh(new THREE.LatheGeometry(profile, 36), ceramic);
+  const shell = new THREE.Mesh(new THREE.LatheGeometry(profile, BOWL_SEGMENTS), ceramic);
   shell.castShadow = true;
   shell.receiveShadow = true;
   group.add(shell);
@@ -135,7 +152,7 @@ export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK,
   well.rotation.x = -Math.PI / 2;
   well.position.y = 0.028;
   group.add(well);
-  addBowlArt(group, look, onReady);
+  addBowlArt(group, look, onReady, artCanvas);
 
   if (filled) addKibble(group);
   return group;
@@ -143,11 +160,9 @@ export function makePetBowl(filled: boolean, look: BowlLook = DEFAULT_BOWL_LOOK,
 
 export function PetBowl({
   filled = true,
-  compact = false,
   look = DEFAULT_BOWL_LOOK,
 }: {
   filled?: boolean;
-  compact?: boolean;
   look?: BowlLook;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -203,7 +218,7 @@ export function PetBowl({
     <span className="inline-flex flex-col items-center">
       <canvas
         ref={canvasRef}
-        className={compact ? "h-36 w-56" : "h-24 w-40"}
+        style={{ width: PET_BOWL_WIDTH * look.scale, height: PET_BOWL_HEIGHT * look.scale }}
         aria-hidden
       />
       <span className="sr-only">{look.name ? `Platito de ${look.name}` : "Platito"}</span>
