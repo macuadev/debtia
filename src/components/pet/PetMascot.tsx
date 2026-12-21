@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { DEFAULT_PET_LOOKS, type CatStyle, type PetKind, type PetLook, type PetMood } from "@/lib/pet";
+import { DEFAULT_PET_LOOKS, type BowlLook, type CatStyle, type PetKind, type PetLook, type PetMood } from "@/lib/pet";
 
 const PetScene = dynamic(() => import("./PetScene").then((mod) => mod.PetScene), { ssr: false });
 
@@ -23,6 +23,8 @@ type Props = {
   grooming?: "lick" | "scratch" | null;
   facing?: "left" | "right" | "user";
   preview?: boolean;
+  fullness?: number;
+  bowlLook?: BowlLook;
 };
 
 type Pose = { src: string; ratio: number; eyes: Eyes };
@@ -106,6 +108,8 @@ export function PetMascot({
   grooming = null,
   facing = "right",
   preview = false,
+  fullness = 0,
+  bowlLook,
 }: Props) {
   const dead = mood === "dead";
   const resolvedLook = look ?? DEFAULT_PET_LOOKS[kind];
@@ -174,6 +178,8 @@ export function PetMascot({
           grooming={grooming}
           facing={facing}
           preview={preview}
+          fullness={fullness}
+          bowlLook={bowlLook}
           label={label}
         />
       </span>
