@@ -15,6 +15,7 @@ import {
   type PetPattern,
 } from "@/lib/pet";
 import { bowlLookKey, disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
+import { createPetZones, type PetZoneLayer } from "@/components/pet/pet-zones";
 
 export type PetGroom = "lick" | "scratch";
 
@@ -263,7 +264,7 @@ if (uPattern > 0.5) {
   material.needsUpdate = true;
 }
 
-function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boolean) {
+function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boolean, zones: PetZoneLayer) {
   const styleTint = kind === "cat" ? STYLE_TINT[look.catStyle] : null;
   const customFur = look.fur.toLowerCase() !== DEFAULT_PET_LOOKS[kind].fur.toLowerCase();
   const tint = dead ? "#8d8680" : (styleTint ?? (customFur ? look.fur : "#ffffff"));
@@ -281,6 +282,7 @@ function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boo
       if (!dead && look.pattern !== "liso" && !localBox.isEmpty()) {
         paintPattern(std, look.pattern, localBox, kind === "dog" && look.dogBreed === "labrador");
       }
+      zones.apply(mesh, std);
       return std;
     });
     mesh.material = Array.isArray(mesh.material) ? painted : painted[0];
@@ -500,6 +502,8 @@ function applyEat(root: THREE.Object3D, t: number) {
   if (tail) tail.rotation.y += Math.sin(t * 3.1) * 0.24;
 }
 
+const HELD_BOWL_SCALE = 0.52;
+
 export function PetScene(props: PetSceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
@@ -561,9 +565,9 @@ export function PetScene(props: PetSceneProps) {
     scene.add(facing);
     const heldBowl = makePetBowl(true, propsRef.current.bowlLook ?? DEFAULT_BOWL_LOOK);
     heldBowl.visible = false;
-    heldBowl.scale.setScalar(0.52);
     scene.add(heldBowl);
     let begEyes: THREE.Group | null = null;
+    const zones = createPetZones();
 
     let mixer: THREE.AnimationMixer | null = null;
     let root: THREE.Object3D | null = null;
@@ -616,7 +620,7 @@ export function PetScene(props: PetSceneProps) {
           mesh.receiveShadow = true;
         });
         placeModel(root);
-        applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS[kind], kind, propsRef.current.mood === "dead");
+        applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS[kind], kind, propsRef.current.mood === "dead", zones);
         facing.add(root);
         const headBone = bone(root, "head") ?? bone(root, "Head");
         if (headBone) {
@@ -629,7 +633,6 @@ export function PetScene(props: PetSceneProps) {
           begEyes.position.multiplyScalar(1 / unit);
           headBone.add(begEyes);
         }
-        heldBowl.scale.setScalar(0.52);
         mixer = new THREE.AnimationMixer(root);
         for (const clip of gltf.animations) {
           const action = mixer.clipAction(clip);
@@ -705,6 +708,7 @@ export function PetScene(props: PetSceneProps) {
       camera.lookAt(lookTarget);
       if (begEyes) begEyes.visible = begging;
       heldBowl.visible = begging;
+      heldBowl.scale.setScalar(HELD_BOWL_SCALE * (live.bowlLook?.scale ?? 1));
 
       if (mixer && root && actions.size) {
         const next = drive.clip;
@@ -874,6 +878,7 @@ export function PetScene(props: PetSceneProps) {
         }
       }
       applyFullness(facing, live.mood === "dead" ? 0 : (live.fullness ?? 0));
+      zones.update(live.look ?? DEFAULT_PET_LOOKS[kind], live.mood === "dead");
 
       renderer.render(scene, camera);
       frame = window.requestAnimationFrame(tick);
@@ -939,9 +944,10 @@ export function PetScene(props: PetSceneProps) {
       canvas.removeEventListener("dblclick", onDoubleClick);
       mixer?.stopAllAction();
       disposeBowlObject(scene);
+      zones.dispose();
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood, bowlAppearance]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, look.zones?.back, look.zones?.ears, look.zones?.paws, look.drawing, props.kind, props.mood, bowlAppearance]);
 
   return (
     <canvas
