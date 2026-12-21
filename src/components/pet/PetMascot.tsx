@@ -148,14 +148,15 @@ export function PetMascot({
   };
   const flip = !begging && facing === "left";
 
-  if (kind === "cat") {
+  if (kind === "cat" || kind === "dog" || kind === "bunny") {
     return (
       <span
         role="img"
         aria-label={label}
-        className={`relative inline-flex items-end justify-center ${preview ? "h-44 w-52" : "h-full w-full"}`}
+        className={`relative inline-flex items-end justify-center ${preview ? "h-72 w-80" : "h-full w-full"}`}
       >
         <PetScene
+          kind={kind}
           mood={mood}
           look={resolvedLook}
           eating={eating}

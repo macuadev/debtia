@@ -1,0 +1,15 @@
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+
+Labrador retriever, golden retriever and dachshund models from Grab3D.
+https://grab3d.com/models/animals/labrador-retriever/
+https://grab3d.com/models/animals/golden-retriever/
+https://grab3d.com/models/animals/dachshund/
+
+To the extent possible under law, Grab3D has waived all copyright and related
+rights to these models. No attribution is required.
+
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+The files in this folder are compressed for the web: smaller textures and, for
+the golden retriever, a simplified mesh. Animations included by the originals:
+walk, run, idle, eat, and wag-tail or sit.

@@ -45,14 +45,14 @@ const FALLBACK: PetStatus = {
   begging: true,
   dueSoon: false,
   alerts: [],
-  size: 0.72,
+  size: 0.92,
   carried: 0,
 };
 
-const PET_WIDTH = 148;
-const PET_HEIGHT = 108;
-const CAT_WIDTH = 188;
-const CAT_HEIGHT = 142;
+const PET_WIDTH = 328;
+const PET_HEIGHT = 252;
+const CAT_WIDTH = 328;
+const CAT_HEIGHT = 252;
 
 function subscribePetKind(onStoreChange: () => void) {
   window.addEventListener(PET_KIND_EVENT, onStoreChange);
@@ -678,14 +678,14 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {prefs.visible && !prefs.minimized ? (
-        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 ${kind === "cat" ? "h-48" : "h-32"} ${petBottom}`}>
+        <div ref={stageRef} className={`pointer-events-none fixed inset-x-0 z-30 h-72 ${petBottom}`}>
           <button
             ref={petRef}
             type="button"
             className="pointer-events-auto absolute bottom-1 left-0 border-0 bg-transparent p-0"
             style={{
               width: petWidth,
-              height: pleading && kind === "cat" ? petHeight + 28 : petHeight,
+              height: pleading ? petHeight + 28 : petHeight,
               transformOrigin: "bottom center",
             }}
             aria-label={`${petName}. ${petStatusLabel(status, petName)} Un toque la acaricia. Arrastrá para girarla. Mantené presionado para minimizar o cambiar de mascota.`}
