@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { BowlPainter } from "@/components/pet/BowlPainter";
 import { PetBowl } from "@/components/pet/PetBowl";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
@@ -319,10 +320,10 @@ export function PetSettings() {
 
       <div className="space-y-3 rounded-xl bg-black/15 p-3">
         <div className="flex items-center gap-3">
-          <PetBowl filled look={bowlLook} compact />
+          <PetBowl filled look={{ ...bowlLook, name: bowlNameDraft }} compact />
           <div>
             <p className="text-sm text-[var(--ink)]">Platito</p>
-            <p className="text-xs text-[var(--muted)]">Pintalo, elegí el color de las letras y ponele nombre.</p>
+            <p className="text-xs text-[var(--muted)]">Pintalo, escribí el nombre, poné corazones o dibujá lo que quieras.</p>
           </div>
         </div>
         <ColorPicker
@@ -355,11 +356,15 @@ export function PetSettings() {
                 onChange={(event) => setBowlNameDraft(event.target.value)}
               />
               <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white">
-                Pintar
+                Escribir
               </button>
             </span>
           </label>
         </form>
+        <BowlPainter
+          look={{ ...bowlLook, name: bowlNameDraft }}
+          onDrawingChange={(drawing) => saveBowlLook({ drawing })}
+        />
       </div>
 
       <label className="flex items-center gap-2 text-sm">
