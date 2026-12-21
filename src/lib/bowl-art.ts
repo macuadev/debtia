@@ -59,11 +59,11 @@ export function paintBowlName(ctx: CanvasRenderingContext2D, look: Pick<BowlLook
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 8;
   ctx.strokeStyle = contrastStroke(look.letterColor);
-  ctx.strokeText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT / 2 + 2);
+  ctx.strokeText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.42);
   ctx.fillStyle = look.letterColor;
-  ctx.fillText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT / 2 + 2);
+  ctx.fillText(name, BOWL_ART_WIDTH / 2, BOWL_ART_HEIGHT * 0.42);
 }
 
 export function paintBowlArt(

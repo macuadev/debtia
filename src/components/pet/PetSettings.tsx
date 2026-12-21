@@ -162,7 +162,8 @@ export function PetSettings() {
     useSyncExternalStore(subscribeBowl, bowlLookSnapshot, defaultBowlLookSnapshot),
   ) as BowlLook;
   const petScale = Number(useSyncExternalStore(subscribeScale, petScaleSnapshot, defaultPetScaleSnapshot)) || 0.84;
-  const [bowlNameDraft, setBowlNameDraft] = useState(bowlLook.name);
+  const [bowlNameDraft, setBowlNameDraft] = useState<string | null>(null);
+  const bowlNameValue = bowlNameDraft ?? bowlLook.name;
 
   useEffect(() => {
     let cancelled = false;
@@ -320,7 +321,7 @@ export function PetSettings() {
 
       <div className="space-y-3 rounded-xl bg-black/15 p-3">
         <div className="flex items-center gap-3">
-          <PetBowl filled look={{ ...bowlLook, name: bowlNameDraft }} compact />
+          <PetBowl filled look={{ ...bowlLook, name: bowlNameValue }} compact />
           <div>
             <p className="text-sm text-[var(--ink)]">Platito</p>
             <p className="text-xs text-[var(--muted)]">Pintalo, escribí el nombre, poné corazones o dibujá lo que quieras.</p>
@@ -342,7 +343,8 @@ export function PetSettings() {
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            saveBowlLook({ name: bowlNameDraft });
+            saveBowlLook({ name: bowlNameValue });
+            setBowlNameDraft(null);
           }}
         >
           <label className="block text-sm text-[var(--muted)]">
@@ -350,7 +352,7 @@ export function PetSettings() {
             <span className="mt-1 flex gap-2">
               <input
                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
-                value={bowlNameDraft}
+                value={bowlNameValue}
                 maxLength={BOWL_NAME_MAX}
                 aria-label="Nombre o letras del platito"
                 onChange={(event) => setBowlNameDraft(event.target.value)}
@@ -361,8 +363,11 @@ export function PetSettings() {
             </span>
           </label>
         </form>
+        <div className="flex justify-center rounded-xl bg-black/20 py-2">
+          <PetBowl filled look={{ ...bowlLook, name: bowlNameValue }} compact />
+        </div>
         <BowlPainter
-          look={{ ...bowlLook, name: bowlNameDraft }}
+          look={{ ...bowlLook, name: bowlNameValue }}
           onDrawingChange={(drawing) => saveBowlLook({ drawing })}
         />
       </div>

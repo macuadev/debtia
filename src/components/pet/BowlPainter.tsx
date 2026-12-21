@@ -124,7 +124,7 @@ export function BowlPainter({
         ref={canvasRef}
         width={BOWL_ART_WIDTH}
         height={BOWL_ART_HEIGHT}
-        className="h-28 w-full touch-none rounded-xl ring-1 ring-white/15"
+        className="aspect-[8/3] w-full max-w-xl touch-none rounded-xl ring-1 ring-white/15"
         aria-label="Lienzo para dibujar el platito"
         onPointerDown={(event) => {
           const point = pointFromEvent(event);
