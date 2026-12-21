@@ -94,7 +94,7 @@ async function runLocalReminders() {
   const results: { type: string; count: number }[] = [];
 
   if (dueItems.length) {
-    const title = `Recordatorio: ${dueItems.length} pago(s) próximos`;
+    const title = `Tu mascota te avisa: ${dueItems.length} pago(s) próximos`;
     const body = dueItems.map((i) => `${i.name}: ${formatGs(Number(i.remaining_amount))}`).join(" · ");
     const html = `
       <h2>Pagos pendientes / próximos</h2>
@@ -184,7 +184,7 @@ async function runSupabaseReminders() {
     };
 
     if (dueItems?.length) {
-      const title = `Recordatorio: ${dueItems.length} pago(s) próximos`;
+      const title = `Tu mascota te avisa: ${dueItems.length} pago(s) próximos`;
       const body = dueItems.map((i) => `${i.name}: ${formatGs(Number(i.remaining_amount))}`).join(" · ");
       const html = `
         <h2>Pagos pendientes / próximos</h2>

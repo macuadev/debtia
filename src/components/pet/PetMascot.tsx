@@ -13,11 +13,14 @@ type Props = {
   eating?: boolean;
   walking?: boolean;
   sitting?: boolean;
+  lying?: boolean;
   petting?: boolean;
   grabbing?: boolean;
   happy?: boolean;
   pleading?: boolean;
-  facing?: "left" | "right";
+  cute?: boolean;
+  grooming?: "lick" | "scratch" | null;
+  facing?: "left" | "right" | "user";
   preview?: boolean;
 };
 
@@ -92,10 +95,13 @@ export function PetMascot({
   eating = false,
   walking = false,
   sitting = false,
+  lying = false,
   petting = false,
   grabbing = false,
   happy = false,
   pleading = false,
+  cute = false,
+  grooming = null,
   facing = "right",
   preview = false,
 }: Props) {
@@ -124,11 +130,15 @@ export function PetMascot({
               ? kind === "bunny"
                 ? "pet-hop"
                 : "pet-walk"
-              : happy
+              : cute || happy
                 ? "pet-happy"
-                : sitting
-                  ? "pet-sit"
-                  : "pet-idle";
+                : grooming
+                  ? "pet-groom"
+                  : lying
+                    ? "pet-lie"
+                    : sitting
+                      ? "pet-sit"
+                      : "pet-idle";
 
   const filters = [furFilter(kind, resolvedLook), dead ? "grayscale(1) brightness(0.75)" : undefined]
     .filter(Boolean)
@@ -151,10 +161,13 @@ export function PetMascot({
           eating={eating}
           walking={walking}
           sitting={sitting}
+          lying={lying}
           petting={petting}
           grabbing={grabbing}
           happy={happy}
           pleading={begging}
+          cute={cute}
+          grooming={grooming}
           facing={facing}
           preview={preview}
           label={label}

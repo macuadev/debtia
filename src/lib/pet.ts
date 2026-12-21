@@ -1,15 +1,21 @@
+import { daysUntilDue } from "@/lib/money";
+
 export const PET_HUNGRY_AFTER_DAYS = 2;
 export const PET_DEATH_AFTER_DAYS = 3;
 export const PET_FEED_EVENT = "debtia:pet-feed";
 export const PET_KIND_EVENT = "debtia:pet-kind";
 export const PET_PREFS_EVENT = "debtia:pet-prefs";
 export const PET_APPEARANCE_EVENT = "debtia:pet-appearance";
+export const PET_NAMES_EVENT = "debtia:pet-names";
 export const PET_KIND_STORAGE_KEY = "debtia.petKind";
 export const PET_VISIBLE_STORAGE_KEY = "debtia.petVisible";
 export const PET_MINIMIZED_STORAGE_KEY = "debtia.petMinimized";
 export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
+export const PET_NAMES_STORAGE_KEY = "debtia.petNames";
 export const DEFAULT_PET_KIND = "cat" as const;
 export const PET_CONGRATS_MS = 8000;
+export const PET_NAME_MAX = 20;
+export const PET_DUE_SOON_DAYS = 5;
 
 export const PET_OPTIONS = [
   { id: "cat", label: "Gatito", name: "Michi", emoji: "🐱" },
@@ -19,6 +25,12 @@ export const PET_OPTIONS = [
 
 export type PetKind = (typeof PET_OPTIONS)[number]["id"];
 export type PetMood = "waiting" | "fed" | "hungry" | "dead";
+
+export type PetPaymentAlert = {
+  name: string;
+  dueDate: string;
+  days: number;
+};
 
 export type PetStatus = {
   mood: PetMood;
@@ -30,6 +42,7 @@ export type PetStatus = {
   happy: boolean;
   begging: boolean;
   dueSoon: boolean;
+  alerts: PetPaymentAlert[];
   size: number;
   carried: number;
 };
@@ -40,7 +53,10 @@ export type PetCareStats = {
   paymentsThisMonth: number;
   carried: number;
   dueSoon: boolean;
+  alerts: PetPaymentAlert[];
 };
+
+export type PetNames = Record<PetKind, string>;
 
 export type PetFeedDetail = {
   debtName?: string;
@@ -166,6 +182,96 @@ export function getPetOption(kind: PetKind) {
   return PET_OPTIONS.find((option) => option.id === kind) ?? PET_OPTIONS[0];
 }
 
+export function defaultPetNames(): PetNames {
+  return {
+    cat: getPetOption("cat").name,
+    dog: getPetOption("dog").name,
+    bunny: getPetOption("bunny").name,
+  };
+}
+
+export function normalizePetName(value: string | null | undefined, fallback: string) {
+  const name = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PET_NAME_MAX);
+  return name || fallback;
+}
+
+export function readPetNames(): PetNames {
+  const defaults = defaultPetNames();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(PET_NAMES_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<PetKind, unknown>>;
+    return {
+      cat: normalizePetName(typeof parsed.cat === "string" ? parsed.cat : "", defaults.cat),
+      dog: normalizePetName(typeof parsed.dog === "string" ? parsed.dog : "", defaults.dog),
+      bunny: normalizePetName(typeof parsed.bunny === "string" ? parsed.bunny : "", defaults.bunny),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function getPetName(kind: PetKind = readStoredPetKind()) {
+  return readPetNames()[kind];
+}
+
+export function petNamesSnapshot() {
+  return JSON.stringify(readPetNames());
+}
+
+export function defaultPetNamesSnapshot() {
+  return JSON.stringify(defaultPetNames());
+}
+
+export function savePetName(kind: PetKind, value: string) {
+  if (typeof window === "undefined") return;
+  const current = readPetNames();
+  const next: PetNames = {
+    ...current,
+    [kind]: normalizePetName(value, defaultPetNames()[kind]),
+  };
+  window.localStorage.setItem(PET_NAMES_STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent<PetNames>(PET_NAMES_EVENT, { detail: next }));
+}
+
+export function collectPaymentAlerts(
+  items: { name?: string | null; due_date?: string | null; remaining_amount?: number | string | null }[],
+  now = new Date(),
+): PetPaymentAlert[] {
+  return items
+    .flatMap((item) => {
+      if (Number(item.remaining_amount) <= 0) return [];
+      const days = daysUntilDue(item.due_date, now);
+      if (days == null || days > PET_DUE_SOON_DAYS) return [];
+      const name = String(item.name ?? "").trim() || "una deuda";
+      const dueDate = String(item.due_date ?? "").slice(0, 10);
+      return [{ name, dueDate, days }];
+    })
+    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name, "es"))
+    .slice(0, 6);
+}
+
+function whenDue(days: number) {
+  if (days < -1) return `venció hace ${Math.abs(days)} días`;
+  if (days === -1) return "venció ayer";
+  if (days === 0) return "vence hoy";
+  if (days === 1) return "vence mañana";
+  return `vence en ${days} días`;
+}
+
+export function petPaymentAlertText(petName: string, alerts: PetPaymentAlert[]) {
+  if (!alerts.length) return "";
+  const first = alerts[0];
+  if (alerts.length === 1) {
+    return `${petName} te avisa: ${first.name} ${whenDue(first.days)}.`;
+  }
+  return `${petName} te avisa: hay ${alerts.length} pagos cerca. ${first.name} ${whenDue(first.days)}.`;
+}
+
 export function readStoredPetKind(): PetKind {
   if (typeof window === "undefined") return DEFAULT_PET_KIND;
   const stored = window.localStorage.getItem(PET_KIND_STORAGE_KEY);
@@ -233,7 +339,14 @@ export function buildPetStatus(
   lastPaidAt: string | null,
   paymentCount: number,
   today = new Date(),
-  care: PetCareStats = { paidThisMonth: 0, unpaidThisMonth: 0, paymentsThisMonth: 0, carried: 0, dueSoon: false },
+  care: PetCareStats = {
+    paidThisMonth: 0,
+    unpaidThisMonth: 0,
+    paymentsThisMonth: 0,
+    carried: 0,
+    dueSoon: false,
+    alerts: [],
+  },
 ): PetStatus {
   const base = moodFromLastPayment(lastPaidAt, today);
   const unfedThisMonth = care.paymentsThisMonth <= 0;
@@ -253,6 +366,7 @@ export function buildPetStatus(
     happy,
     begging,
     dueSoon: mood !== "dead" && care.dueSoon,
+    alerts: mood !== "dead" ? care.alerts : [],
     size: petSizeFromPayments(care.paymentsThisMonth),
     carried: care.carried,
   };

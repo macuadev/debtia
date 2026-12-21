@@ -7,8 +7,8 @@ import type {
   NotificationPrefs,
   PushSubscriptionRecord,
 } from "@/lib/types";
-import { daysUntilDue, monthLabel, recalculateMonthTotals } from "@/lib/money";
-import { previousYearMonth } from "@/lib/pet";
+import { monthLabel, recalculateMonthTotals } from "@/lib/money";
+import { collectPaymentAlerts, previousYearMonth } from "@/lib/pet";
 import { getSessionUser } from "@/lib/auth/session";
 
 async function userId(): Promise<string> {
@@ -340,23 +340,21 @@ export const supabaseStore = {
       .eq("month", month)
       .maybeSingle();
     const { data: currentItems } = current
-      ? await admin.from("month_items").select("id, paid_amount, remaining_amount, due_date").eq("month_id", current.id)
-      : { data: [] as Pick<MonthItem, "id" | "paid_amount" | "remaining_amount" | "due_date">[] };
+      ? await admin.from("month_items").select("id, name, paid_amount, remaining_amount, due_date").eq("month_id", current.id)
+      : { data: [] as Pick<MonthItem, "id" | "name" | "paid_amount" | "remaining_amount" | "due_date">[] };
     const monthItems = currentItems || [];
     const monthIds = monthItems.map((item) => item.id);
     const { count: paymentsThisMonth } = monthIds.length
       ? await admin.from("payments").select("id", { count: "exact", head: true }).in("month_item_id", monthIds)
       : { count: 0 };
+    const alerts = collectPaymentAlerts(monthItems);
     return {
       paidThisMonth: monthItems.filter((item) => Number(item.paid_amount) > 0).length,
       unpaidThisMonth: monthItems.filter((item) => Number(item.remaining_amount) > 0).length,
       paymentsThisMonth: paymentsThisMonth ?? 0,
       carried,
-      dueSoon: monthItems.some((item) => {
-        if (Number(item.remaining_amount) <= 0) return false;
-        const days = daysUntilDue(item.due_date);
-        return days != null && days <= 5;
-      }),
+      dueSoon: alerts.length > 0,
+      alerts,
     };
   },
 
