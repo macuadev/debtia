@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DEFAULT_PET_LOOKS, type CatStyle, type PetLook, type PetMood } from "@/lib/pet";
+import { makePetBowl } from "@/components/pet/PetBowl";
 
 export type PetGroom = "lick" | "scratch";
 
@@ -26,7 +27,7 @@ export type PetSceneProps = {
 };
 
 type ClipName = "walk" | "run" | "idle" | "sleep" | "act-cute";
-type Overlay = "none" | "sniff" | "pain" | "paw" | "getup" | "sit" | "pet" | "lick" | "scratch" | "look";
+type Overlay = "none" | "sniff" | "pain" | "paw" | "getup" | "sit" | "pet" | "lick" | "scratch" | "look" | "beg";
 
 type Drive = {
   clip: ClipName;
@@ -44,6 +45,7 @@ const PREVIEW_REEL: { clip: ClipName; overlay: Overlay; facing: Drive["facing"];
   { clip: "idle", overlay: "lick", facing: "right", ms: 2600 },
   { clip: "idle", overlay: "scratch", facing: "right", ms: 2600 },
   { clip: "act-cute", overlay: "look", facing: "user", ms: 2800 },
+  { clip: "idle", overlay: "beg", facing: "user", ms: 2800 },
   { clip: "idle", overlay: "sniff", facing: "right", ms: 1800 },
   { clip: "idle", overlay: "pain", facing: "right", ms: 1800 },
   { clip: "idle", overlay: "getup", facing: "right", ms: 1200 },
@@ -69,18 +71,15 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
   }
   if (dead) return { clip: "sleep", overlay: "none", facing: side, dead: true };
   if (props.petting) return { clip: "idle", overlay: "pet", facing: "user", dead: false };
-  if (props.pleading) return { clip: "idle", overlay: "pain", facing: "user", dead: false };
+  if (props.pleading) return { clip: "idle", overlay: "beg", facing: "user", dead: false };
   if (props.cute || props.happy) return { clip: "act-cute", overlay: "look", facing: "user", dead: false };
   if (props.walking && !props.sitting && !props.lying && !props.eating && !props.grabbing && !props.grooming) {
     return {
-      clip: props.mood === "hungry" ? "run" : "walk",
+      clip: "walk",
       overlay: "none",
       facing: side,
       dead: false,
     };
-  }
-  if (props.mood === "hungry") {
-    return { clip: "idle", overlay: "pain", facing: side, dead: false };
   }
   if (props.eating) return { clip: "idle", overlay: "sniff", facing: side, dead: false };
   if (props.grabbing) return { clip: "idle", overlay: "paw", facing: side, dead: false };
@@ -88,6 +87,9 @@ function driveFor(props: PetSceneProps, previewStep: number): Drive {
   if (props.grooming === "scratch") return { clip: "idle", overlay: "scratch", facing: side, dead: false };
   if (props.lying) return { clip: "sleep", overlay: "none", facing: side, dead: false };
   if (props.sitting) return { clip: "idle", overlay: "sit", facing: side, dead: false };
+  if (props.mood === "hungry") {
+    return { clip: "idle", overlay: "pain", facing: side, dead: false };
+  }
   return { clip: "idle", overlay: "none", facing: side, dead: false };
 }
 
@@ -135,6 +137,90 @@ function applySit(root: THREE.Object3D) {
   if (rearLR) rearLR.rotation.x -= 1.3;
   if (rearFL) rearFL.rotation.x += 0.35;
   if (rearFR) rearFR.rotation.x += 0.35;
+}
+
+function makeBegEyes() {
+  const eyes = new THREE.Group();
+  eyes.name = "beg-eyes";
+  eyes.position.set(0, 0.02, 0.092);
+  const radius = 0.054;
+  const gap = 0.042;
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 24, 18),
+      new THREE.MeshStandardMaterial({ color: "#040404", roughness: 0.1, metalness: 0.32 }),
+    );
+    eye.position.set(side * gap, 0, 0);
+    eye.scale.set(1.05, 1.22, 0.82);
+    eyes.add(eye);
+    const glint = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 0.22, 10, 8),
+      new THREE.MeshBasicMaterial({ color: "#ffffff" }),
+    );
+    glint.position.set(side * gap - radius * 0.28, radius * 0.34, radius * 0.72);
+    eyes.add(glint);
+    const spark = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 0.1, 8, 6),
+      new THREE.MeshBasicMaterial({ color: "#d7f0ff" }),
+    );
+    spark.position.set(side * gap + radius * 0.22, -radius * 0.18, radius * 0.74);
+    eyes.add(spark);
+  }
+  eyes.visible = false;
+  return eyes;
+}
+
+const BEG_BONES = ["frontUpr.L", "frontUpr.R", "frontLwr.L", "frontLwr.R", "clavicle.L", "clavicle.R", "head"];
+
+type HeldBone = {
+  node: THREE.Object3D;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+};
+
+function captureBegHold(root: THREE.Object3D): HeldBone[] {
+  const held: HeldBone[] = [];
+  for (const name of BEG_BONES) {
+    const node = bone(root, name);
+    if (!node) continue;
+    held.push({
+      node,
+      position: node.position.clone(),
+      quaternion: node.quaternion.clone(),
+    });
+  }
+  return held;
+}
+
+function restoreBegHold(held: HeldBone[]) {
+  for (const item of held) {
+    item.node.position.copy(item.position);
+    item.node.quaternion.copy(item.quaternion);
+  }
+}
+
+function applyBeg(root: THREE.Object3D, t: number) {
+  const sway = Math.sin(t * 2.2) * 0.025;
+  const left = bone(root, "frontUpr.L");
+  const right = bone(root, "frontUpr.R");
+  const lowerL = bone(root, "frontLwr.L");
+  const lowerR = bone(root, "frontLwr.R");
+  const clavL = bone(root, "clavicle.L");
+  const clavR = bone(root, "clavicle.R");
+  const head = bone(root, "head");
+  if (left) left.rotation.x -= 1.82 + sway;
+  if (right) right.rotation.x -= 1.82 - sway;
+  if (lowerL) {
+    lowerL.rotation.x += 0.32;
+    lowerL.rotation.y += 0.18;
+  }
+  if (lowerR) {
+    lowerR.rotation.x += 0.32;
+    lowerR.rotation.y -= 0.18;
+  }
+  if (clavL) clavL.rotation.z -= 1.05;
+  if (clavR) clavR.rotation.z += 1.05;
+  if (head) head.rotation.x += 0.02;
 }
 
 function applyLookAtUser(root: THREE.Object3D, amount = 1) {
@@ -192,12 +278,18 @@ export function PetScene(props: PetSceneProps) {
 
     const facing = new THREE.Group();
     scene.add(facing);
+    const heldBowl = makePetBowl(true);
+    heldBowl.visible = false;
+    heldBowl.scale.setScalar(0.68);
+    scene.add(heldBowl);
+    let begEyes: THREE.Group | null = null;
 
     let mixer: THREE.AnimationMixer | null = null;
     let root: THREE.Object3D | null = null;
     const actions = new Map<ClipName, THREE.AnimationAction>();
     let current: ClipName | null = null;
     let previousClip: ClipName | null = null;
+    let begHold: HeldBone[] | null = null;
     let getupUntil = 0;
     let previewStep = 0;
     let previewUntil = 0;
@@ -217,6 +309,11 @@ export function PetScene(props: PetSceneProps) {
         });
         applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS.cat, propsRef.current.mood === "dead");
         facing.add(root);
+        const headBone = bone(root, "head");
+        if (headBone) {
+          begEyes = makeBegEyes();
+          headBone.add(begEyes);
+        }
         mixer = new THREE.AnimationMixer(root);
         for (const clip of gltf.animations) {
           if (clip.name === "walk" || clip.name === "run" || clip.name === "idle" || clip.name === "sleep" || clip.name === "act-cute") {
@@ -263,29 +360,67 @@ export function PetScene(props: PetSceneProps) {
       const overlay: Overlay = now < getupUntil ? "getup" : drive.overlay;
 
       const yaw = FACE_YAW[drive.facing];
-      facing.rotation.y += (yaw - facing.rotation.y) * 0.18;
-      const towardUser = drive.facing === "user" || overlay === "look" || overlay === "pet";
-      const camX = towardUser ? 1.72 : 2.85;
-      const camY = towardUser ? 0.78 : 0.72;
-      camera.position.x += (camX - camera.position.x) * 0.12;
-      camera.position.y += (camY - camera.position.y) * 0.12;
-      camera.lookAt(0, towardUser ? 0.5 : 0.4, 0);
+      const begging = overlay === "beg";
+      if (begging) facing.rotation.y = yaw;
+      else facing.rotation.y += (yaw - facing.rotation.y) * 0.18;
+      const towardUser = drive.facing === "user" || overlay === "look" || overlay === "pet" || begging;
+      const camX = begging ? 1.52 : towardUser ? 1.72 : 2.85;
+      const camY = begging ? 0.56 : towardUser ? 0.78 : 0.72;
+      if (begging) {
+        camera.position.x = camX;
+        camera.position.y = camY;
+      } else {
+        camera.position.x += (camX - camera.position.x) * 0.12;
+        camera.position.y += (camY - camera.position.y) * 0.12;
+      }
+      camera.lookAt(0, begging ? 0.4 : towardUser ? 0.5 : 0.4, 0);
+      if (begEyes) begEyes.visible = begging;
+      heldBowl.visible = begging;
 
       if (mixer && root && actions.size) {
         const next = drive.clip;
-        if (current !== next) {
-          const incoming = actions.get(next);
-          const outgoing = current ? actions.get(current) : undefined;
-          if (incoming) {
-            incoming.reset();
-            incoming.setEffectiveTimeScale(next === "run" ? 1.15 : 1);
-            incoming.setEffectiveWeight(1);
-            incoming.play();
-            if (outgoing && outgoing !== incoming) incoming.crossFadeFrom(outgoing, 0.28, false);
-          }
-          current = next;
+        if (overlay !== "beg" && begHold) {
+          restoreBegHold(begHold);
+          begHold = null;
+          const idle = actions.get("idle");
+          if (idle) idle.paused = false;
         }
-        mixer.update(reduced ? 0 : dt);
+        if (overlay === "beg") {
+          const idle = actions.get("idle");
+          if (!begHold && idle) {
+            for (const [name, action] of actions) {
+              if (name === "idle") continue;
+              action.stop();
+            }
+            idle.reset();
+            idle.enabled = true;
+            idle.paused = true;
+            idle.setEffectiveTimeScale(1);
+            idle.setEffectiveWeight(1);
+            idle.time = 0.4;
+            idle.play();
+            current = "idle";
+            mixer.update(0);
+            begHold = captureBegHold(root);
+          } else if (begHold) {
+            restoreBegHold(begHold);
+          }
+        } else {
+          if (current !== next) {
+            const incoming = actions.get(next);
+            const outgoing = current ? actions.get(current) : undefined;
+            if (incoming) {
+              incoming.reset();
+              incoming.paused = false;
+              incoming.setEffectiveTimeScale(next === "run" ? 1.15 : 1);
+              incoming.setEffectiveWeight(1);
+              incoming.play();
+              if (outgoing && outgoing !== incoming) incoming.crossFadeFrom(outgoing, 0.28, false);
+            }
+            current = next;
+          }
+          mixer.update(reduced ? 0 : dt);
+        }
 
         const head = bone(root, "head");
         const neck = bone(root, "neck2");
@@ -358,6 +493,20 @@ export function PetScene(props: PetSceneProps) {
           if (head) head.rotation.y += 0.2;
         } else if (overlay === "getup") {
           if (head) head.rotation.x -= 0.15;
+        } else if (overlay === "beg") {
+          applyBeg(root, t);
+          root.updateMatrixWorld(true);
+          const footL = bone(root, "frontFoot.L");
+          const footR = bone(root, "frontFoot.R");
+          if (footL && footR) {
+            const left = new THREE.Vector3();
+            const right = new THREE.Vector3();
+            footL.getWorldPosition(left);
+            footR.getWorldPosition(right);
+            heldBowl.position.copy(left).add(right).multiplyScalar(0.5);
+            heldBowl.position.y += 0.03;
+            heldBowl.position.x += 0.03;
+          }
         }
       }
 

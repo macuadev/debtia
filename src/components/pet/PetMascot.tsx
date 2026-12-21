@@ -153,7 +153,7 @@ export function PetMascot({
       <span
         role="img"
         aria-label={label}
-        className={`relative inline-flex items-end justify-center ${preview ? "h-40 w-52" : "h-[8.4rem] w-[11.2rem]"}`}
+        className={`relative inline-flex items-end justify-center ${preview ? "h-44 w-52" : "h-full w-full"}`}
       >
         <PetScene
           mood={mood}
