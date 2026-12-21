@@ -11,6 +11,7 @@ type Props = {
   mood: PetMood;
   look?: PetLook;
   eating?: boolean;
+  feeding?: boolean;
   walking?: boolean;
   sitting?: boolean;
   lying?: boolean;
@@ -93,6 +94,7 @@ export function PetMascot({
   mood,
   look,
   eating = false,
+  feeding = false,
   walking = false,
   sitting = false,
   lying = false,
@@ -159,6 +161,7 @@ export function PetMascot({
           mood={mood}
           look={resolvedLook}
           eating={eating}
+          feeding={feeding}
           walking={walking}
           sitting={sitting}
           lying={lying}
