@@ -236,6 +236,8 @@ function applyLookAtUser(root: THREE.Object3D, amount = 1) {
 export function PetScene(props: PetSceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
+  const orbitRef = useRef({ yaw: 0, pitch: 0 });
+  const tapRef = useRef(0);
   const look = props.look ?? DEFAULT_PET_LOOKS.cat;
 
   useEffect(() => {
@@ -258,8 +260,19 @@ export function PetScene(props: PetSceneProps) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 20);
-    camera.position.set(2.85, 0.72, 0.06);
+    const baseCam = { x: 2.85, y: 0.72, z: 0.06 };
+    camera.position.set(baseCam.x, baseCam.y, baseCam.z);
     camera.lookAt(0, 0.4, 0);
+    const orbit = orbitRef.current;
+    let dragging = false;
+    let pointerId = -1;
+    let dragX = 0;
+    let dragY = 0;
+    let dragged = false;
+    const lookTarget = new THREE.Vector3();
+    const orbitOffset = new THREE.Vector3();
+    const orbitRight = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
 
     scene.add(new THREE.HemisphereLight("#fff4e6", "#3a2c24", 1.45));
     const key = new THREE.DirectionalLight("#fff1dc", 2.6);
@@ -367,13 +380,23 @@ export function PetScene(props: PetSceneProps) {
       const camX = begging ? 1.52 : towardUser ? 1.72 : 2.85;
       const camY = begging ? 0.56 : towardUser ? 0.78 : 0.72;
       if (begging) {
-        camera.position.x = camX;
-        camera.position.y = camY;
+        baseCam.x = camX;
+        baseCam.y = camY;
       } else {
-        camera.position.x += (camX - camera.position.x) * 0.12;
-        camera.position.y += (camY - camera.position.y) * 0.12;
+        baseCam.x += (camX - baseCam.x) * 0.12;
+        baseCam.y += (camY - baseCam.y) * 0.12;
       }
-      camera.lookAt(0, begging ? 0.4 : towardUser ? 0.5 : 0.4, 0);
+      const lookY = begging ? 0.4 : towardUser ? 0.5 : 0.4;
+      lookTarget.set(0, lookY, 0);
+      orbitOffset.set(baseCam.x, baseCam.y - lookY, baseCam.z);
+      orbitOffset.applyAxisAngle(worldUp, orbit.yaw);
+      orbitRight.crossVectors(orbitOffset, worldUp);
+      if (orbitRight.lengthSq() > 1e-6) {
+        orbitRight.normalize();
+        orbitOffset.applyAxisAngle(orbitRight, orbit.pitch);
+      }
+      camera.position.copy(lookTarget).add(orbitOffset);
+      camera.lookAt(lookTarget);
       if (begEyes) begEyes.visible = begging;
       heldBowl.visible = begging;
 
@@ -515,10 +538,63 @@ export function PetScene(props: PetSceneProps) {
     };
     frame = window.requestAnimationFrame(tick);
 
+    const resetOrbit = () => {
+      orbit.yaw = 0;
+      orbit.pitch = 0;
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 && event.pointerType === "mouse") return;
+      dragging = true;
+      dragged = false;
+      pointerId = event.pointerId;
+      dragX = event.clientX;
+      dragY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== pointerId) return;
+      const dx = event.clientX - dragX;
+      const dy = event.clientY - dragY;
+      dragX = event.clientX;
+      dragY = event.clientY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragged = true;
+      orbit.yaw -= dx * 0.016;
+      orbit.pitch = Math.min(0.72, Math.max(-0.38, orbit.pitch + dy * 0.01));
+    };
+    const endDrag = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const wasDrag = dragged;
+      dragging = false;
+      pointerId = -1;
+      dragged = false;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      if (event.type !== "pointerup" || wasDrag) return;
+      const now = performance.now();
+      if (now - tapRef.current < 420) {
+        resetOrbit();
+        tapRef.current = 0;
+      } else {
+        tapRef.current = now;
+      }
+    };
+    const onDoubleClick = () => {
+      resetOrbit();
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("dblclick", onDoubleClick);
+
     return () => {
       disposed = true;
       window.cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", endDrag);
+      canvas.removeEventListener("pointercancel", endDrag);
+      canvas.removeEventListener("dblclick", onDoubleClick);
       mixer?.stopAllAction();
       scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
@@ -532,5 +608,12 @@ export function PetScene(props: PetSceneProps) {
     };
   }, [look.catStyle, look.fur, props.mood]);
 
-  return <canvas ref={canvasRef} className="h-full w-full" role="img" aria-label={props.label} />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="h-full w-full cursor-grab touch-none active:cursor-grabbing"
+      role="img"
+      aria-label={`${props.label} Arrastrá para girarlo.`}
+    />
+  );
 }

@@ -160,14 +160,19 @@ export function PetSettings() {
       <PetNameForm key={kind} kind={kind} petName={petName} />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex h-44 w-52 items-end justify-center rounded-2xl bg-black/20">
-          <PetMascot
-            kind={kind}
-            mood={status?.mood ?? "fed"}
-            look={look}
-            walking={status?.mood !== "dead"}
-            preview
-          />
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex h-44 w-52 items-end justify-center rounded-2xl bg-black/20">
+            <PetMascot
+              kind={kind}
+              mood={status?.mood ?? "fed"}
+              look={look}
+              walking={status?.mood !== "dead"}
+              preview
+            />
+          </div>
+          {kind === "cat" ? (
+            <p className="max-w-52 text-center text-xs text-[var(--muted)]">Arrastrá para girar al gatito. Doble toque lo vuelve al frente.</p>
+          ) : null}
         </div>
         <div className="min-w-0 flex-1 space-y-3">
           {kind !== "cat" || look.catStyle === "clasico" ? (

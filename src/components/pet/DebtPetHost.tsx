@@ -152,7 +152,15 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const [food, setFood] = useState<FoodFlight | null>(null);
   const [pickerX, setPickerX] = useState(24);
   const [confettiOn, setConfettiOn] = useState(false);
-  const strokeRef = useRef({ active: false, moved: false, long: false, x: 0, timer: 0 });
+  const strokeRef = useRef({
+    active: false,
+    moved: false,
+    long: false,
+    x: 0,
+    y: 0,
+    timer: 0,
+    onMove: null as ((event: PointerEvent) => void) | null,
+  });
   const bowlSide = "right" as const;
   const [nearBowl, setNearBowl] = useState(false);
   const [wantsPets, setWantsPets] = useState(false);
@@ -680,29 +688,55 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               height: pleading && kind === "cat" ? petHeight + 28 : petHeight,
               transformOrigin: "bottom center",
             }}
-            aria-label={`${petName}. ${petStatusLabel(status, petName)} Un toque la acaricia. Mantené presionado para minimizar o cambiar de mascota.`}
+            aria-label={`${petName}. ${petStatusLabel(status, petName)} Un toque la acaricia. Arrastrá para girarla. Mantené presionado para minimizar o cambiar de mascota.`}
             onPointerDown={(event) => {
               window.clearTimeout(strokeRef.current.timer);
+              if (strokeRef.current.onMove) window.removeEventListener("pointermove", strokeRef.current.onMove);
               const startX = event.clientX;
+              const startY = event.clientY;
+              const onMove = (moveEvent: PointerEvent) => {
+                if (!strokeRef.current.active) return;
+                const dx = Math.abs(moveEvent.clientX - startX);
+                const dy = Math.abs(moveEvent.clientY - startY);
+                if (dx < 6 && dy < 6) return;
+                window.clearTimeout(strokeRef.current.timer);
+                if (strokeRef.current.long) {
+                  strokeRef.current.long = false;
+                  setPickerOpen(false);
+                }
+                if (dx >= 12 || dy >= 12) strokeRef.current.moved = true;
+              };
+              window.addEventListener("pointermove", onMove);
               const timer = window.setTimeout(() => {
                 if (!strokeRef.current.active || strokeRef.current.moved) return;
                 strokeRef.current.long = true;
                 setPickerX(posRef.current.x);
                 setPickerOpen(true);
               }, 520);
-              strokeRef.current = { active: true, moved: false, long: false, x: startX, timer };
+              strokeRef.current = { active: true, moved: false, long: false, x: startX, y: startY, timer, onMove };
             }}
             onPointerMove={(event) => {
               if (!strokeRef.current.active) return;
-              if (Math.abs(event.clientX - strokeRef.current.x) < 12) return;
-              strokeRef.current.moved = true;
+              const dx = Math.abs(event.clientX - strokeRef.current.x);
+              const dy = Math.abs(event.clientY - strokeRef.current.y);
+              if (dx < 6 && dy < 6) return;
               window.clearTimeout(strokeRef.current.timer);
+              if (strokeRef.current.long) {
+                strokeRef.current.long = false;
+                setPickerOpen(false);
+              }
+              if (dx >= 12 || dy >= 12) strokeRef.current.moved = true;
             }}
             onPointerUp={() => {
               const press = strokeRef.current;
               window.clearTimeout(press.timer);
+              if (press.onMove) window.removeEventListener("pointermove", press.onMove);
+              press.onMove = null;
               press.active = false;
-              if (press.long || press.moved || status.mood === "dead") return;
+              if (press.long || press.moved || status.mood === "dead") {
+                if (press.moved) setPickerOpen(false);
+                return;
+              }
               setSitting(false);
               setLying(false);
               setGrooming(null);
@@ -718,6 +752,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
             }}
             onPointerCancel={() => {
               window.clearTimeout(strokeRef.current.timer);
+              if (strokeRef.current.onMove) window.removeEventListener("pointermove", strokeRef.current.onMove);
+              strokeRef.current.onMove = null;
               strokeRef.current.active = false;
             }}
             onClick={(event) => {
