@@ -1,36 +1,50 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { PetBowl } from "@/components/pet/PetBowl";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
+  BOWL_NAME_MAX,
+  BOWL_SWATCHES,
   CAT_STYLES,
   DOG_BREEDS,
   PET_PATTERNS,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
   DEFAULT_PET_KIND,
   FUR_SWATCHES,
   PET_APPEARANCE_EVENT,
+  PET_BOWL_EVENT,
   PET_KIND_EVENT,
   PET_NAME_MAX,
   PET_NAMES_EVENT,
   PET_OPTIONS,
   PET_PREFS_EVENT,
+  PET_SCALE_EVENT,
+  bowlLookSnapshot,
+  defaultBowlLookSnapshot,
   defaultPetLooksSnapshot,
   defaultPetNamesSnapshot,
+  defaultPetScaleSnapshot,
   getPetOption,
   petLooksSnapshot,
   petNamesSnapshot,
+  petScaleSnapshot,
   petStatusLabel,
   readPetNames,
   readPetPrefs,
   readStoredPetKind,
+  saveBowlLook,
   savePetKind,
   savePetLook,
   savePetName,
   savePetPrefs,
+  savePetScale,
   type CatStyle,
   type DogBreed,
   type PetKind,
   type PetPattern,
+  type BowlLook,
   type PetLook,
   type PetNames,
   type PetPrefs,
@@ -75,6 +89,26 @@ function subscribeNames(onStoreChange: () => void) {
   return () => {
     window.removeEventListener(PET_NAMES_EVENT, onStoreChange);
     window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeBowl(onStoreChange: () => void) {
+  window.addEventListener(PET_BOWL_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_BOWL_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeScale(onStoreChange: () => void) {
+  window.addEventListener(PET_SCALE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("resize", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_SCALE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("resize", onStoreChange);
   };
 }
 
@@ -123,6 +157,11 @@ export function PetSettings() {
   const namesKey = useSyncExternalStore(subscribeNames, petNamesSnapshot, defaultPetNamesSnapshot);
   const names = JSON.parse(namesKey) as PetNames;
   const petName = names[kind] ?? readPetNames()[kind];
+  const bowlLook = JSON.parse(
+    useSyncExternalStore(subscribeBowl, bowlLookSnapshot, defaultBowlLookSnapshot),
+  ) as BowlLook;
+  const petScale = Number(useSyncExternalStore(subscribeScale, petScaleSnapshot, defaultPetScaleSnapshot)) || 0.84;
+  const [bowlNameDraft, setBowlNameDraft] = useState(bowlLook.name);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,6 +210,8 @@ export function PetSettings() {
               mood={status?.mood ?? "fed"}
               look={look}
               walking={status?.mood !== "dead"}
+              fullness={status?.fullness ?? 0}
+              bowlLook={bowlLook}
               preview
             />
           </div>
@@ -257,6 +298,68 @@ export function PetSettings() {
             </div>
           ) : null}
         </div>
+      </div>
+
+      <label className="block text-sm text-[var(--muted)]">
+        Tamaño de la mascota
+        <span className="mt-2 flex items-center gap-3">
+          <input
+            type="range"
+            min={PET_SCALE_MIN}
+            max={PET_SCALE_MAX}
+            step={0.02}
+            value={petScale}
+            aria-label="Tamaño de la mascota"
+            onChange={(event) => savePetScale(Number(event.target.value))}
+            className="w-full accent-[var(--accent)]"
+          />
+          <span className="w-12 text-right text-[var(--ink)]">{Math.round(petScale * 100)}%</span>
+        </span>
+      </label>
+
+      <div className="space-y-3 rounded-xl bg-black/15 p-3">
+        <div className="flex items-center gap-3">
+          <PetBowl filled look={bowlLook} compact />
+          <div>
+            <p className="text-sm text-[var(--ink)]">Platito</p>
+            <p className="text-xs text-[var(--muted)]">Pintalo, elegí el color de las letras y ponele nombre.</p>
+          </div>
+        </div>
+        <ColorPicker
+          label="Color del platito"
+          value={bowlLook.color}
+          swatches={BOWL_SWATCHES}
+          onChange={(color) => saveBowlLook({ color })}
+        />
+        <ColorPicker
+          label="Color de las letras"
+          value={bowlLook.letterColor}
+          swatches={BOWL_SWATCHES}
+          onChange={(letterColor) => saveBowlLook({ letterColor })}
+        />
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveBowlLook({ name: bowlNameDraft });
+          }}
+        >
+          <label className="block text-sm text-[var(--muted)]">
+            Nombre o letras del platito
+            <span className="mt-1 flex gap-2">
+              <input
+                className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+                value={bowlNameDraft}
+                maxLength={BOWL_NAME_MAX}
+                aria-label="Nombre o letras del platito"
+                onChange={(event) => setBowlNameDraft(event.target.value)}
+              />
+              <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white">
+                Pintar
+              </button>
+            </span>
+          </label>
+        </form>
       </div>
 
       <label className="flex items-center gap-2 text-sm">

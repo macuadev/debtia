@@ -9,6 +9,7 @@ import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
   PET_APPEARANCE_EVENT,
+  PET_BOWL_EVENT,
   PET_CONGRATS_MS,
   PET_EAT_MS,
   PET_FEED_EVENT,
@@ -16,11 +17,16 @@ import {
   PET_NAMES_EVENT,
   PET_OPTIONS,
   PET_PREFS_EVENT,
+  PET_SCALE_EVENT,
+  bowlLookSnapshot,
+  defaultBowlLookSnapshot,
   defaultPetLooksSnapshot,
   defaultPetNamesSnapshot,
+  defaultPetScaleSnapshot,
   getPetName,
   petLooksSnapshot,
   petNamesSnapshot,
+  petScaleSnapshot,
   petPaymentAlertText,
   petStatusLabel,
   readPetLook,
@@ -28,6 +34,7 @@ import {
   readStoredPetKind,
   savePetKind,
   savePetPrefs,
+  type BowlLook,
   type PetFeedDetail,
   type PetKind,
   type PetLook,
@@ -47,7 +54,8 @@ const FALLBACK: PetStatus = {
   begging: true,
   dueSoon: false,
   alerts: [],
-  size: 0.92,
+  size: 1,
+  fullness: 0,
   carried: 0,
 };
 
@@ -102,6 +110,26 @@ function subscribeNames(onStoreChange: () => void) {
   };
 }
 
+function subscribeBowl(onStoreChange: () => void) {
+  window.addEventListener(PET_BOWL_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_BOWL_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeScale(onStoreChange: () => void) {
+  window.addEventListener(PET_SCALE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("resize", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_SCALE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("resize", onStoreChange);
+  };
+}
+
 async function announceFromPet(title: string, body: string, tag: string) {
   if (typeof window === "undefined" || !("Notification" in window)) return;
   let permission = Notification.permission;
@@ -135,8 +163,13 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind] ?? readPetLook(kind);
   const namesKey = useSyncExternalStore(subscribeNames, petNamesSnapshot, defaultPetNamesSnapshot);
   const petName = (JSON.parse(namesKey) as PetNames)[kind] ?? getPetName(kind);
-  const petWidth = kind === "cat" ? CAT_WIDTH : PET_WIDTH;
-  const petHeight = kind === "cat" ? CAT_HEIGHT : PET_HEIGHT;
+  const bowlLook = JSON.parse(
+    useSyncExternalStore(subscribeBowl, bowlLookSnapshot, defaultBowlLookSnapshot),
+  ) as BowlLook;
+  const displayScale = Number(useSyncExternalStore(subscribeScale, petScaleSnapshot, defaultPetScaleSnapshot)) || 0.84;
+  const bodyBoost = 1 + (status.fullness ?? 0) * 0.22;
+  const petWidth = (kind === "cat" ? CAT_WIDTH : PET_WIDTH) * displayScale * bodyBoost;
+  const petHeight = (kind === "cat" ? CAT_HEIGHT : PET_HEIGHT) * displayScale * bodyBoost;
   const navHidden = useSyncExternalStore(subscribeNav, navHiddenSnapshot, () => false);
   const pathname = usePathname();
   const showBubbles = pathname !== "/ajustes";
@@ -187,12 +220,9 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const feedTimers = useRef<number[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const posRef = useRef({ x: 24, dir: 1 as 1 | -1 });
-  const sizeRef = useRef(status.size || 1);
   const askRef = useRef<HTMLDivElement>(null);
   const petAskRef = useRef<HTMLDivElement>(null);
   const dueAskRef = useRef<HTMLDivElement>(null);
-  sizeRef.current = status.size || 1;
-
   useEffect(() => {
     let cancelled = false;
     fetch("/api/pet")
@@ -278,7 +308,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           }
         }
       }
-      node.style.transform = `translate3d(${next.x}px, 0, 0) scale(${sizeRef.current})`;
+      node.style.transform = `translate3d(${next.x}px, 0, 0)`;
       if (askRef.current) askRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
       if (petAskRef.current) petAskRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
       if (dueAskRef.current) dueAskRef.current.style.transform = `translate3d(${next.x}px, 0, 0)`;
@@ -286,7 +316,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [askingFood, eating, feeding, grooming, kind, lying, petWidth, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood, wantsPets]);
+  }, [askingFood, displayScale, eating, feeding, grooming, kind, lying, petWidth, petting, prefs.minimized, prefs.visible, sitting, status.begging, status.mood, wantsPets]);
 
   useEffect(() => {
     if (
@@ -808,6 +838,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
                 (feeding || (!sitting && !lying))
               }
               facing={feeding || eating ? "right" : pleading || wantsPets || petting ? "user" : facing}
+              fullness={status.fullness ?? 0}
+              bowlLook={bowlLook}
             />
           </button>
           {(status.mood !== "dead" || feeding) && !pleading ? (
@@ -816,7 +848,7 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
               className={`pointer-events-none absolute bottom-1 ${bowlSide === "right" ? "right-4" : "left-4"}`}
               aria-hidden
             >
-              <PetBowl filled={status.mood !== "hungry" || feeding || eating} />
+              <PetBowl filled={status.mood !== "hungry" || feeding || eating} look={bowlLook} />
             </div>
           ) : null}
           {hearts.map((heart) => (

@@ -7,15 +7,22 @@ export const PET_KIND_EVENT = "debtia:pet-kind";
 export const PET_PREFS_EVENT = "debtia:pet-prefs";
 export const PET_APPEARANCE_EVENT = "debtia:pet-appearance";
 export const PET_NAMES_EVENT = "debtia:pet-names";
+export const PET_BOWL_EVENT = "debtia:pet-bowl";
+export const PET_SCALE_EVENT = "debtia:pet-scale";
 export const PET_KIND_STORAGE_KEY = "debtia.petKind";
 export const PET_VISIBLE_STORAGE_KEY = "debtia.petVisible";
 export const PET_MINIMIZED_STORAGE_KEY = "debtia.petMinimized";
 export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
 export const PET_NAMES_STORAGE_KEY = "debtia.petNames";
+export const PET_BOWL_STORAGE_KEY = "debtia.petBowl";
+export const PET_SCALE_STORAGE_KEY = "debtia.petScale";
 export const DEFAULT_PET_KIND = "cat" as const;
 export const PET_CONGRATS_MS = 8000;
 export const PET_EAT_MS = 3200;
 export const PET_NAME_MAX = 20;
+export const BOWL_NAME_MAX = 12;
+export const PET_SCALE_MIN = 0.42;
+export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
 
 export const PET_OPTIONS = [
@@ -45,6 +52,7 @@ export type PetStatus = {
   dueSoon: boolean;
   alerts: PetPaymentAlert[];
   size: number;
+  fullness: number;
   carried: number;
 };
 
@@ -109,6 +117,29 @@ export type PetLook = {
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
+
+export type BowlLook = {
+  color: string;
+  letterColor: string;
+  name: string;
+};
+
+export const DEFAULT_BOWL_LOOK: BowlLook = {
+  color: "#f3eee6",
+  letterColor: "#6a3d28",
+  name: "",
+};
+
+export const BOWL_SWATCHES = [
+  { id: "crema", label: "Crema", value: "#f3eee6" },
+  { id: "blanco", label: "Blanco", value: "#f7f4ef" },
+  { id: "celeste", label: "Celeste", value: "#9ec4d8" },
+  { id: "rosa", label: "Rosa", value: "#e7b7c4" },
+  { id: "menta", label: "Menta", value: "#b7d7c5" },
+  { id: "arena", label: "Arena", value: "#e2c7a4" },
+  { id: "noche", label: "Noche", value: "#3d4654" },
+  { id: "bordo", label: "Bordó", value: "#8d4450" },
+] as const;
 
 export const FUR_SWATCHES = [
   { id: "naranja", label: "Naranja", value: "#e39a55" },
@@ -311,6 +342,88 @@ export function readStoredPetKind(): PetKind {
   return isPetKind(stored) ? stored : DEFAULT_PET_KIND;
 }
 
+export function normalizeBowlName(value: string | null | undefined) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, BOWL_NAME_MAX);
+}
+
+export function readBowlLook(): BowlLook {
+  if (typeof window === "undefined") return { ...DEFAULT_BOWL_LOOK };
+  try {
+    const raw = window.localStorage.getItem(PET_BOWL_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_BOWL_LOOK };
+    const parsed = JSON.parse(raw) as Partial<BowlLook>;
+    return {
+      color: normalizeHex(parsed.color, DEFAULT_BOWL_LOOK.color),
+      letterColor: normalizeHex(parsed.letterColor, DEFAULT_BOWL_LOOK.letterColor),
+      name: normalizeBowlName(parsed.name),
+    };
+  } catch {
+    return { ...DEFAULT_BOWL_LOOK };
+  }
+}
+
+export function bowlLookSnapshot() {
+  return JSON.stringify(readBowlLook());
+}
+
+export function defaultBowlLookSnapshot() {
+  return JSON.stringify(DEFAULT_BOWL_LOOK);
+}
+
+export function saveBowlLook(patch: Partial<BowlLook>) {
+  if (typeof window === "undefined") return;
+  const current = readBowlLook();
+  const next: BowlLook = {
+    color: normalizeHex(patch.color ?? current.color, DEFAULT_BOWL_LOOK.color),
+    letterColor: normalizeHex(patch.letterColor ?? current.letterColor, DEFAULT_BOWL_LOOK.letterColor),
+    name: normalizeBowlName(patch.name ?? current.name),
+  };
+  window.localStorage.setItem(PET_BOWL_STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent<BowlLook>(PET_BOWL_EVENT, { detail: next }));
+}
+
+export function clampPetScale(value: number) {
+  if (!Number.isFinite(value)) return 0.84;
+  return Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, value));
+}
+
+export function defaultPetScale() {
+  if (typeof window === "undefined") return 0.84;
+  return window.innerWidth < 640 ? 0.62 : 0.84;
+}
+
+export function readPetScale() {
+  if (typeof window === "undefined") return 0.84;
+  const stored = window.localStorage.getItem(PET_SCALE_STORAGE_KEY);
+  if (stored == null || stored === "") return defaultPetScale();
+  return clampPetScale(Number(stored));
+}
+
+export function petScaleSnapshot() {
+  return String(readPetScale());
+}
+
+export function defaultPetScaleSnapshot() {
+  return "0.84";
+}
+
+export function savePetScale(value: number) {
+  if (typeof window === "undefined") return;
+  const next = clampPetScale(value);
+  window.localStorage.setItem(PET_SCALE_STORAGE_KEY, String(next));
+  window.dispatchEvent(new CustomEvent<number>(PET_SCALE_EVENT, { detail: next }));
+}
+
+export function petFullness(paidThisMonth: number, unpaidThisMonth: number) {
+  if (paidThisMonth <= 0) return 0;
+  if (unpaidThisMonth <= 0) return 1;
+  const total = paidThisMonth + unpaidThisMonth;
+  return Math.min(0.62, paidThisMonth / Math.max(1, total));
+}
+
 export function savePetKind(kind: PetKind) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(PET_KIND_STORAGE_KEY, kind);
@@ -363,11 +476,6 @@ export function previousYearMonth(year: number, month: number) {
   return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
 }
 
-export function petSizeFromPayments(paymentsThisMonth: number) {
-  if (paymentsThisMonth <= 0) return 0.92;
-  return Math.min(1.38, 0.96 + paymentsThisMonth * 0.08);
-}
-
 export function buildPetStatus(
   lastPaidAt: string | null,
   paymentCount: number,
@@ -400,7 +508,8 @@ export function buildPetStatus(
     begging,
     dueSoon: mood !== "dead" && care.dueSoon,
     alerts: mood !== "dead" ? care.alerts : [],
-    size: petSizeFromPayments(care.paymentsThisMonth),
+    size: 1,
+    fullness: petFullness(care.paidThisMonth, care.unpaidThisMonth),
     carried: care.carried,
   };
 }
@@ -427,7 +536,7 @@ export function petStatusLabel(status: PetStatus, petName: string): string {
     return `${petName} pide comida. Tiene hambre y quiere que pagues una deuda.`;
   }
   if (status.happy) {
-    return `${petName} está contento. Este mes ya se comió ${status.paidThisMonth} deudas.`;
+    return `${petName} está panzón. Este mes ya se comió todas las deudas.`;
   }
   if (status.mood === "hungry") {
     return `${petName} tiene hambre. Lleva ${status.daysSinceFed} días sin comer deudas.`;

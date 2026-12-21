@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
+  DEFAULT_BOWL_LOOK,
   DEFAULT_PET_LOOKS,
+  type BowlLook,
   type CatStyle,
   type DogBreed,
   type PetKind,
@@ -33,6 +35,8 @@ export type PetSceneProps = {
   grooming?: PetGroom | null;
   facing?: "left" | "right" | "user";
   preview?: boolean;
+  fullness?: number;
+  bowlLook?: BowlLook;
   label: string;
 };
 
@@ -295,6 +299,14 @@ function firstBone(root: THREE.Object3D, names: string[]) {
   return null;
 }
 
+function applyFullness(facing: THREE.Group, fullness: number) {
+  const t = Math.max(0, Math.min(1, fullness));
+  const width = 0.84 + t * 0.42;
+  const height = 0.92 + t * 0.22;
+  const depth = 0.82 + t * 0.7;
+  facing.scale.set(width, height, depth);
+}
+
 function applySit(root: THREE.Object3D) {
   const hips = bone(root, "hips");
   const spine = bone(root, "spine2");
@@ -546,9 +558,9 @@ export function PetScene(props: PetSceneProps) {
 
     const facing = new THREE.Group();
     scene.add(facing);
-    const heldBowl = makePetBowl(true);
+    const heldBowl = makePetBowl(true, propsRef.current.bowlLook ?? DEFAULT_BOWL_LOOK);
     heldBowl.visible = false;
-    heldBowl.scale.setScalar(0.68);
+    heldBowl.scale.setScalar(0.52);
     scene.add(heldBowl);
     let begEyes: THREE.Group | null = null;
 
@@ -560,19 +572,25 @@ export function PetScene(props: PetSceneProps) {
     let fitDist = 2.85;
     const frameModel = () => {
       if (!root) return;
+      const savedScale = facing.scale.clone();
+      facing.scale.set(1, 1, 1);
+      facing.updateMatrixWorld(true);
       const box = visibleBounds(facing);
-      if (box.isEmpty()) return;
-      const sphere = box.getBoundingSphere(new THREE.Sphere());
-      lookCenter.copy(sphere.center);
-      const fov = THREE.MathUtils.degToRad(camera.fov);
-      const aspect = Math.max(camera.aspect || 1, 0.4);
-      const vDist = sphere.radius / Math.sin(fov / 2);
-      const hDist = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * aspect));
-      fitDist = Math.max(vDist, hDist) * 1.18;
-      camera.near = Math.max(0.02, fitDist / 180);
-      camera.far = Math.max(40, fitDist * 8);
-      camera.updateProjectionMatrix();
-      ground.scale.setScalar(Math.max(1, sphere.radius * 1.8));
+      if (!box.isEmpty()) {
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        lookCenter.copy(sphere.center);
+        const fov = THREE.MathUtils.degToRad(camera.fov);
+        const aspect = Math.max(camera.aspect || 1, 0.4);
+        const vDist = sphere.radius / Math.sin(fov / 2);
+        const hDist = sphere.radius / Math.sin(Math.atan(Math.tan(fov / 2) * aspect));
+        fitDist = Math.max(vDist, hDist) * 1.18;
+        camera.near = Math.max(0.02, fitDist / 180);
+        camera.far = Math.max(40, fitDist * 8);
+        camera.updateProjectionMatrix();
+        ground.scale.setScalar(Math.max(1, sphere.radius * 1.8));
+      }
+      facing.scale.copy(savedScale);
+      facing.updateMatrixWorld(true);
     };
     let current: string | null = null;
     let previousClip: ClipName | null = null;
@@ -610,7 +628,7 @@ export function PetScene(props: PetSceneProps) {
           begEyes.position.multiplyScalar(1 / unit);
           headBone.add(begEyes);
         }
-        heldBowl.scale.setScalar(0.72);
+        heldBowl.scale.setScalar(0.52);
         mixer = new THREE.AnimationMixer(root);
         for (const clip of gltf.animations) {
           const action = mixer.clipAction(clip);
@@ -854,6 +872,7 @@ export function PetScene(props: PetSceneProps) {
           }
         }
       }
+      applyFullness(facing, live.mood === "dead" ? 0 : (live.fullness ?? 0));
 
       renderer.render(scene, camera);
       frame = window.requestAnimationFrame(tick);
@@ -928,7 +947,7 @@ export function PetScene(props: PetSceneProps) {
       });
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood, props.bowlLook?.color, props.bowlLook?.letterColor, props.bowlLook?.name]);
 
   return (
     <canvas
