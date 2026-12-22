@@ -26,6 +26,7 @@ export const BOWL_SCALE_MIN = 0.2;
 export const BOWL_SCALE_MAX = 1.4;
 export const PET_DRAWING_MAX = 280_000;
 export const PET_FACE_MAX = 220_000;
+export const PET_DETAIL_MAX = 520_000;
 export const PET_SCALE_MIN = 0.1;
 export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
@@ -134,6 +135,8 @@ export type PetLook = {
   drawing?: string;
   /** Circular PNG portrait mapped onto the head in 3D. */
   face?: string;
+  /** PNG data URL of freehand detail paint in the model UV atlas. */
+  detail?: string;
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
@@ -292,6 +295,11 @@ export function normalizePetFace(value: unknown) {
   return value.length > PET_FACE_MAX ? "" : value;
 }
 
+export function normalizePetDetail(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("data:image/png;base64,")) return "";
+  return value.length > PET_DETAIL_MAX ? "" : value;
+}
+
 function parseLook(kind: PetKind, value: unknown): PetLook {
   const fallback = defaultLook(kind);
   if (!value || typeof value !== "object") return fallback;
@@ -308,6 +316,8 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   if (drawing) look.drawing = drawing;
   const face = normalizePetFace(record.face);
   if (face) look.face = face;
+  const detail = normalizePetDetail(record.detail);
+  if (detail) look.detail = detail;
   return look;
 }
 
@@ -367,6 +377,10 @@ export function savePetLook(kind: PetKind, patch: Partial<PetLook>) {
     merged.face = current[kind].face;
   }
   if (patch.face === "") delete merged.face;
+  if (patch.detail !== undefined && patch.detail !== "" && !normalizePetDetail(patch.detail)) {
+    merged.detail = current[kind].detail;
+  }
+  if (patch.detail === "") delete merged.detail;
   const nextLook = parseLook(kind, merged);
   const next: PetLooks = { ...current, [kind]: nextLook };
   window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));

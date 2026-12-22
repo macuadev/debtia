@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PetDetailStudio } from "@/components/pet/PetDetailStudio";
 import { BOWL_HEART_SIZE, drawHeart, loadBowlDrawing } from "@/lib/bowl-art";
-import { FUR_SWATCHES, PET_DRAWING_MAX, PET_ZONES, type PetLook, type PetZone } from "@/lib/pet";
+import { FUR_SWATCHES, PET_DRAWING_MAX, PET_ZONES, type PetKind, type PetLook, type PetZone } from "@/lib/pet";
 
 const ART_WIDTH = 384;
 const ART_HEIGHT = 288;
@@ -58,12 +59,15 @@ function paintEditor(canvas: HTMLCanvasElement, fill: string, ink: CanvasImageSo
 }
 
 export function PetZonePainter({
+  kind = "cat",
   look,
   onChange,
 }: {
+  kind?: PetKind;
   look: PetLook;
   onChange: (patch: Partial<PetLook>) => void;
 }) {
+  const [mode, setMode] = useState<"pattern" | "detail">("pattern");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef<HTMLCanvasElement | null>(null);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
@@ -156,6 +160,32 @@ export function PetZonePainter({
 
   return (
     <div className="space-y-3 rounded-xl bg-black/15 p-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Modo de pintura de la mascota">
+        <button
+          type="button"
+          aria-pressed={mode === "pattern"}
+          onClick={() => setMode("pattern")}
+          className={`rounded-full px-3 py-1.5 text-sm ${
+            mode === "pattern" ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+          }`}
+        >
+          Manchas en cola y cabeza
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "detail"}
+          onClick={() => setMode("detail")}
+          className={`rounded-full px-3 py-1.5 text-sm ${
+            mode === "detail" ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+          }`}
+        >
+          Detalle del cuerpo
+        </button>
+      </div>
+
+      {mode === "detail" ? <PetDetailStudio kind={kind} look={look} onChange={onChange} /> : null}
+
+      <div className={mode === "pattern" ? "space-y-3" : "hidden"}>
       <div>
         <p className="text-sm text-[var(--ink)]">Zonas del cuerpo</p>
         <p className="text-xs text-[var(--muted)]">Pintá la espalda, las orejas y las patas de otro color, o dibujale el lomo.</p>
@@ -288,6 +318,7 @@ export function PetZonePainter({
           onChange={(event) => setPaintColor(event.target.value)}
           className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
         />
+      </div>
       </div>
     </div>
   );

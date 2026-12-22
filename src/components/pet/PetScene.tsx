@@ -947,7 +947,7 @@ export function PetScene(props: PetSceneProps) {
       zones.dispose();
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, look.zones?.back, look.zones?.ears, look.zones?.paws, look.drawing, look.face, props.kind, props.mood, bowlAppearance]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, look.zones?.back, look.zones?.ears, look.zones?.paws, look.drawing, look.face, look.detail, props.kind, props.mood, bowlAppearance]);
 
   return (
     <canvas
