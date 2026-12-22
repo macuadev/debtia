@@ -1,4 +1,6 @@
 import { StatCard } from "@/components/StatCard";
+import { SurplusCard } from "@/components/SurplusCard";
+import { monthObligations, surplusAfterDebts } from "@/lib/surplus";
 import { SpendChartLazy } from "@/components/SpendChartLazy";
 import { getSessionUser } from "@/lib/auth/session";
 import { getStore } from "@/lib/store";
@@ -47,17 +49,18 @@ export default async function DashboardPage() {
         )}
       </section>
 
+      <SurplusCard
+        salary={summary.salary}
+        surplus={surplusAfterDebts(summary.salary, monthObligations(summary.items))}
+        detail={`Salario ${formatGs(summary.salary)} menos las deudas de ${label}.`}
+      />
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard label="Deuda en tarjetas" value={formatGs(summary.cardsDebt)} tone="warn" />
         <StatCard label="A pagar este mes" value={formatGs(summary.toPay)} tone="accent" />
         <StatCard label="Ya pagado" value={formatGs(summary.paid)} tone="ok" />
         <StatCard label="Gasto del mes" value={formatGs(summary.spent)} />
         <StatCard label="Salario" value={formatGs(summary.salary)} />
-        <StatCard
-          label="Neto después de deudas"
-          value={formatGs(summary.net)}
-          tone={summary.net >= 0 ? "ok" : "warn"}
-        />
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">

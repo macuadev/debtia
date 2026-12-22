@@ -121,7 +121,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                       <button
                         type="button"
                         onClick={() => setEditing(item)}
-                        className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-white hover:brightness-110"
+                        className="rounded-lg border border-[#3d5248] px-3 py-1.5 text-[var(--ink)] hover:bg-[var(--chip)]"
                       >
                         Editar
                       </button>
@@ -129,7 +129,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                         type="button"
                         disabled={busy === item.id || Number(item.remaining_amount) <= 0}
                         onClick={(event) => markFullyPaid(item, event.currentTarget)}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[var(--chip)] px-3 py-1.5 text-[var(--ink)] disabled:opacity-40 hover:brightness-110"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-white disabled:opacity-40"
                       >
                         <FoodIcon className="h-3.5 w-4 shrink-0" />
                         {busy === item.id ? "…" : "Pagar todo"}
@@ -138,7 +138,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                         type="button"
                         disabled={busy === item.id}
                         onClick={() => deleteDebt(item)}
-                        className="rounded-md border border-red-400/40 px-3 py-1.5 text-red-200 disabled:opacity-40 hover:bg-red-950/40"
+                        className="rounded-lg px-3 py-1.5 text-red-200/80 disabled:opacity-40 hover:bg-red-950/30"
                       >
                         Eliminar
                       </button>
