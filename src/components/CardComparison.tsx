@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { formatGs, monthLabel } from "@/lib/money";
 import {
   buildCardComparisons,
@@ -64,20 +65,12 @@ export function CardComparison({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-sm text-[var(--muted)]">
-          Mes comparado
-          <select
-            className="mt-1 block w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
-            value={month}
-            onChange={(event) => setMonth(Number(event.target.value))}
-          >
-            {MONTHS.map((label, index) => (
-              <option key={label} value={index + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ChoiceSelect
+          label="Mes comparado"
+          value={month}
+          options={MONTHS.map((label, index) => ({ value: index + 1, label }))}
+          onChange={setMonth}
+        />
         <YearSelect label="Año anterior" value={previousYear} years={years} onChange={setPreviousYear} />
         <YearSelect label="Año actual" value={currentYear} years={years} onChange={setCurrentYear} />
         <YearSelect label="Año de la meta" value={goalYear} years={years} onChange={setGoalYear} />
@@ -146,20 +139,12 @@ function YearSelect({
   onChange: (year: number) => void;
 }) {
   return (
-    <label className="text-sm text-[var(--muted)]">
-      {label}
-      <select
-        className="mt-1 block w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-      >
-        {years.map((year) => (
-          <option key={year} value={year}>
-            {year}
-          </option>
-        ))}
-      </select>
-    </label>
+    <ChoiceSelect
+      label={label}
+      value={value}
+      options={years.map((year) => ({ value: year, label: String(year) }))}
+      onChange={onChange}
+    />
   );
 }
 

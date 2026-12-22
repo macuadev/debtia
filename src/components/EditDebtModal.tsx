@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DebtKind, MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { ICON_ACCEPT } from "@/lib/icon-formats";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
@@ -338,22 +339,13 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
             />
           </label>
 
-          <label className="block text-sm text-[var(--muted)]">
-            Tipo
-            <select
-              required
-              className="mt-1 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-[var(--ink)]"
-              value={kind}
-              onChange={(e) => setKind(e.target.value as DebtKind)}
-              disabled={locked}
-            >
-              {DEBT_KINDS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ChoiceSelect
+            label="Tipo"
+            value={kind}
+            disabled={locked}
+            options={DEBT_KINDS.map((option) => ({ value: option.value, label: option.label }))}
+            onChange={(value) => setKind(value)}
+          />
 
           <div className="rounded-xl border border-white/10 bg-black/20 p-3">
             <p className="mb-2 text-sm text-[var(--muted)]">Registrar un pago adicional</p>

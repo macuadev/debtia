@@ -10,6 +10,7 @@ import {
   type HistorySpend,
   type ProjectionPlan,
 } from "@/lib/projection";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { StatCard } from "@/components/StatCard";
 
 function kindLabel(kind: string) {
@@ -374,20 +375,20 @@ export function ProjectionPlanner({
                   Total del período: {formatGs(projection.outlook.horizonTotal)}.
                 </p>
               </div>
-              <label className="text-sm text-[var(--muted)]">
-                Meses
-                <select
-                  className="mt-1 block rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+              <div className="w-full sm:w-48">
+                <ChoiceSelect
+                  label="Meses"
                   value={horizon}
-                  onChange={(e) => setHorizon(Number(e.target.value))}
-                >
-                  <option value={3}>3 meses</option>
-                  <option value={4}>4 meses</option>
-                  <option value={5}>5 meses</option>
-                  <option value={6}>6 meses</option>
-                  <option value={12}>Anual</option>
-                </select>
-              </label>
+                  options={[
+                    { value: 3, label: "3 meses" },
+                    { value: 4, label: "4 meses" },
+                    { value: 5, label: "5 meses" },
+                    { value: 6, label: "6 meses" },
+                    { value: 12, label: "Anual" },
+                  ]}
+                  onChange={setHorizon}
+                />
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">

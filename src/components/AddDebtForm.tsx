@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { DEBT_KINDS, maskAmountInput, parseAmount } from "@/lib/money";
 import type { DebtKind } from "@/lib/types";
 
@@ -85,24 +86,13 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
         value={due}
         onChange={(e) => setDue(e.target.value)}
       />
-      <label className="block text-sm text-[var(--muted)]">
-        Tipo
-        <select
-          required
-          className="mt-1 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
-          value={kind}
-          onChange={(e) => setKind(e.target.value as DebtKind)}
-        >
-          <option value="" disabled>
-            Elegí el tipo
-          </option>
-          {DEBT_KINDS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ChoiceSelect
+        label="Tipo"
+        value={kind}
+        placeholder="Elegí el tipo"
+        options={DEBT_KINDS.map((option) => ({ value: option.value, label: option.label }))}
+        onChange={(value) => setKind(value)}
+      />
       <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-white">
         Guardar
       </button>
