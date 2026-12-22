@@ -295,4 +295,99 @@ describe("projectNextMonth", () => {
     assert.equal(projection.cashPlan[0]?.spending, projection.leftover - 300_000);
     assert.ok(projection.leftover > 18_000_000 - projection.debtsTotal);
   });
+
+  it("usa la meta de gasto de la tarjeta en lugar del promedio", () => {
+    const projection = projectNextMonth({
+      currentMonth: month(),
+      currentItems: [
+        item({
+          name: "TC ITAU",
+          kind: "card",
+          total_amount: 4_500_000,
+          monthly_amount: 1_200_000,
+          paid_amount: 1_200_000,
+          remaining_amount: 0,
+          next_month_balance: 3_300_000,
+        }),
+      ],
+      nextMonth: null,
+      plan: {
+        ...emptyProjectionPlan(2027, 1),
+        loans: { "TC ITAU": { extraInstallments: 0, customAmount: null, goal: 800_000 } },
+      },
+      history: [
+        { year: 2026, month: 10, debtKey: "TC ITAU", name: "TC ITAU", monthlyAmount: 900_000, paidAmount: 900_000 },
+        { year: 2026, month: 11, debtKey: "TC ITAU", name: "TC ITAU", monthlyAmount: 1_500_000, paidAmount: 1_500_000 },
+      ],
+      horizon: 5,
+    });
+    assert.equal(projection.items[0]?.monthlyAmount, 800_000);
+    assert.equal(projection.outlook.months.length, 5);
+    assert.equal(projection.outlook.months[4]?.items[0]?.amount, 800_000);
+    assert.equal(projection.outlook.months[0]?.items[0]?.mode, "goal");
+  });
+
+  it("permite editar suscripciones y montos variables de otros", () => {
+    const projection = projectNextMonth({
+      currentMonth: month(),
+      currentItems: [
+        item({
+          name: "Spotify",
+          kind: "subscription",
+          monthly_amount: 45_000,
+          paid_amount: 45_000,
+          remaining_amount: 0,
+        }),
+        item({
+          name: "Feria",
+          kind: "other",
+          monthly_amount: 200_000,
+          paid_amount: 200_000,
+          remaining_amount: 0,
+          total_amount: 200_000,
+        }),
+      ],
+      nextMonth: null,
+      plan: {
+        ...emptyProjectionPlan(2027, 1),
+        loans: {
+          Spotify: { extraInstallments: 0, customAmount: null, amount: 50_000 },
+          Feria: { extraInstallments: 0, customAmount: null, amount: 150_000 },
+        },
+      },
+      horizon: 6,
+    });
+    assert.equal(projection.items.find((row) => row.name === "Spotify")?.monthlyAmount, 50_000);
+    assert.equal(projection.items.find((row) => row.name === "Feria")?.monthlyAmount, 150_000);
+    assert.equal(projection.outlook.months.length, 6);
+    assert.equal(projection.outlook.months[5]?.items.find((row) => row.name === "Feria")?.amount, 150_000);
+  });
+
+  it("proyecta el ahorro hasta la meta y arma el outlook anual", () => {
+    const projection = projectNextMonth({
+      currentMonth: month({ salary: 2_000_000 }),
+      currentItems: [
+        item({
+          name: "Fondo emergencia",
+          kind: "savings",
+          total_amount: 1_000_000,
+          monthly_amount: 300_000,
+          paid_amount: 300_000,
+          remaining_amount: 0,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 1),
+      horizon: 12,
+    });
+    assert.equal(projection.items[0]?.kind, "savings");
+    assert.equal(projection.items[0]?.monthlyAmount, 300_000);
+    assert.equal(projection.outlook.months.length, 12);
+    const amounts = projection.outlook.months.map(
+      (entry) => entry.items.find((row) => row.name === "Fondo emergencia")?.amount ?? 0,
+    );
+    assert.deepEqual(amounts.slice(0, 4), [300_000, 300_000, 300_000, 100_000]);
+    assert.equal(amounts[4], 0);
+    assert.equal(projection.outlook.horizonTotal, 1_000_000);
+  });
 });

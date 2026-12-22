@@ -1,4 +1,4 @@
-export type DebtKind = "card" | "subscription" | "loan" | "other";
+export type DebtKind = "card" | "subscription" | "loan" | "other" | "savings";
 
 export type Profile = {
   id: string;

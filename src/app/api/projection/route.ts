@@ -6,6 +6,8 @@ import { z } from "zod";
 const loanSchema = z.object({
   extraInstallments: z.number().int().min(0).max(36),
   customAmount: z.number().nonnegative().nullable(),
+  goal: z.number().nonnegative().nullable().optional(),
+  amount: z.number().nonnegative().nullable().optional(),
 });
 
 const schema = z.object({

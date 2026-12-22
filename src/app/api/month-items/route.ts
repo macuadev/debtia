@@ -12,7 +12,7 @@ const patchSchema = z.object({
   due_date: z.string().nullable().optional(),
   name: z.string().optional(),
   is_subscription: z.boolean().optional(),
-  kind: z.enum(["card", "subscription", "loan", "other"]).optional(),
+  kind: z.enum(["card", "subscription", "loan", "other", "savings"]).optional(),
   next_month_balance: z.number().optional(),
   months_remaining: z.number().nullable().optional(),
   icon_url: z.string().nullable().optional(),
@@ -27,7 +27,7 @@ const createSchema = z.object({
   paid_amount: z.number().optional(),
   due_date: z.string().nullable().optional(),
   is_subscription: z.boolean().optional(),
-  kind: z.enum(["card", "subscription", "loan", "other"]).optional(),
+  kind: z.enum(["card", "subscription", "loan", "other", "savings"]).optional(),
 });
 
 export async function DELETE(request: Request) {

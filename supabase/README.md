@@ -5,6 +5,7 @@ Ejecutá estos archivos en el **SQL Editor** de tu proyecto Supabase (en este or
 1. [`001_schema.sql`](./001_schema.sql) — tablas e índices  
 2. [`002_rls.sql`](./002_rls.sql) — políticas RLS + trigger de usuario nuevo  
 3. [`005_projection.sql`](./005_projection.sql) — tabla de proyección, si la base ya existía  
+4. [`006_savings_kind.sql`](./006_savings_kind.sql) — tipo de deuda ahorro, si la base ya existía  
 
 ## Pasos
 
