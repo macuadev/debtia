@@ -16,7 +16,37 @@ function kindLabel(kind: string) {
   if (kind === "card") return "tarjeta";
   if (kind === "subscription") return "suscripción";
   if (kind === "loan") return "préstamo";
+  if (kind === "savings") return "ahorro";
+  if (kind === "other") return "otro";
   return kind;
+}
+
+function AmountField({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: number | null | undefined;
+  placeholder: string;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <label className="block text-xs text-[var(--muted)]">
+      {label}
+      <input
+        inputMode="numeric"
+        className="mt-1 block w-32 rounded-md border border-white/10 bg-black/20 px-2 py-1 text-[var(--ink)]"
+        value={value ? formatAmount(value) : ""}
+        placeholder={placeholder}
+        onChange={(e) => {
+          const raw = maskAmountInput(e.target.value);
+          onChange(raw ? parseAmount(raw) : null);
+        }}
+      />
+    </label>
+  );
 }
 
 function LoanPlanFields({
@@ -117,7 +147,10 @@ export function ProjectionPlanner({
     return plan.loans[key] ?? { extraInstallments: 0, customAmount: null };
   }
 
-  function updateLoan(key: string, patch: Partial<{ extraInstallments: number; customAmount: number | null }>) {
+  function updateLoan(
+    key: string,
+    patch: Partial<{ extraInstallments: number; customAmount: number | null; goal: number | null; amount: number | null }>,
+  ) {
     setPlan((prev) => ({
       ...prev,
       loans: {
@@ -125,6 +158,43 @@ export function ProjectionPlanner({
         [key]: { ...(prev.loans[key] ?? { extraInstallments: 0, customAmount: null }), ...patch },
       },
     }));
+  }
+
+  function planFields(item: { debtKey: string; kind: string; baseMonthlyAmount: number; cuotaAfterPlan: number | null; monthlyAmount: number; monthsRemaining: number | null }) {
+    const current = loanPlan(item.debtKey);
+    if (item.kind === "loan" || (item.kind === "other" && item.monthsRemaining != null)) {
+      return (
+        <LoanPlanFields
+          extraInstallments={current.extraInstallments}
+          customAmount={current.customAmount}
+          baseMonthlyAmount={item.baseMonthlyAmount}
+          cuotaAfterPlan={item.cuotaAfterPlan}
+          onExtra={(value) => updateLoan(item.debtKey, { extraInstallments: value })}
+          onCustom={(value) => updateLoan(item.debtKey, { customAmount: value })}
+        />
+      );
+    }
+    if (item.kind === "card") {
+      return (
+        <AmountField
+          label="Meta de gasto"
+          value={current.goal}
+          placeholder={formatAmount(item.baseMonthlyAmount)}
+          onChange={(value) => updateLoan(item.debtKey, { goal: value })}
+        />
+      );
+    }
+    if (item.kind === "subscription" || item.kind === "other" || item.kind === "savings") {
+      return (
+        <AmountField
+          label={item.kind === "savings" ? "Aporte mensual" : "Monto proyectado"}
+          value={current.amount}
+          placeholder={formatAmount(item.baseMonthlyAmount)}
+          onChange={(value) => updateLoan(item.debtKey, { amount: value })}
+        />
+      );
+    }
+    return <p className="text-xs text-[var(--muted)]">Se repite igual</p>;
   }
 
   async function save() {
@@ -226,8 +296,6 @@ export function ProjectionPlanner({
         <>
           <section className="space-y-3 md:hidden">
             {projection.items.map((item) => {
-              const configurable = item.kind === "loan" || item.kind === "other";
-              const currentLoan = loanPlan(item.debtKey);
               return (
                 <article key={item.sourceId} className="space-y-3 rounded-2xl bg-[var(--panel)]/80 p-4 ring-1 ring-white/10">
                   <div className="flex items-start gap-2.5">
@@ -252,18 +320,7 @@ export function ProjectionPlanner({
                       <dd>{formatDate(item.dueDate)}</dd>
                     </div>
                   </dl>
-                  {configurable ? (
-                    <LoanPlanFields
-                      extraInstallments={currentLoan.extraInstallments}
-                      customAmount={currentLoan.customAmount}
-                      baseMonthlyAmount={item.baseMonthlyAmount}
-                      cuotaAfterPlan={item.cuotaAfterPlan}
-                      onExtra={(value) => updateLoan(item.debtKey, { extraInstallments: value })}
-                      onCustom={(value) => updateLoan(item.debtKey, { customAmount: value })}
-                    />
-                  ) : (
-                    <p className="text-xs text-[var(--muted)]">Se repite igual</p>
-                  )}
+                  {planFields(item)}
                 </article>
               );
             })}
@@ -283,8 +340,6 @@ export function ProjectionPlanner({
               </thead>
               <tbody>
                 {projection.items.map((item) => {
-                  const configurable = item.kind === "loan" || item.kind === "other";
-                  const currentLoan = loanPlan(item.debtKey);
                   return (
                     <tr key={item.sourceId} className="border-t border-white/5 bg-[var(--panel)]/60 align-top">
                       <td className="px-3 py-3">
@@ -301,18 +356,7 @@ export function ProjectionPlanner({
                       <td className="px-3 py-3">{formatGs(item.totalAmount)}</td>
                       <td className="px-3 py-3 text-[var(--muted)]">{formatDate(item.dueDate)}</td>
                       <td className="px-3 py-3">
-                        {configurable ? (
-                          <LoanPlanFields
-                            extraInstallments={currentLoan.extraInstallments}
-                            customAmount={currentLoan.customAmount}
-                            baseMonthlyAmount={item.baseMonthlyAmount}
-                            cuotaAfterPlan={item.cuotaAfterPlan}
-                            onExtra={(value) => updateLoan(item.debtKey, { extraInstallments: value })}
-                            onCustom={(value) => updateLoan(item.debtKey, { customAmount: value })}
-                          />
-                        ) : (
-                          <span className="text-xs text-[var(--muted)]">Se repite igual</span>
-                        )}
+                        {planFields(item)}
                       </td>
                     </tr>
                   );
@@ -339,6 +383,9 @@ export function ProjectionPlanner({
                 >
                   <option value={3}>3 meses</option>
                   <option value={4}>4 meses</option>
+                  <option value={5}>5 meses</option>
+                  <option value={6}>6 meses</option>
+                  <option value={12}>Anual</option>
                 </select>
               </label>
             </div>
@@ -362,7 +409,9 @@ export function ProjectionPlanner({
                         <span className="mt-0.5 block text-xs text-[var(--muted)]">
                           {projection.outlook.months[0]?.items.find((row) => row.debtKey === item.debtKey)?.mode === "average"
                             ? "Promedio"
-                            : "Cuota fija"}
+                            : projection.outlook.months[0]?.items.find((row) => row.debtKey === item.debtKey)?.mode === "goal"
+                              ? "Meta"
+                              : "Cuota fija"}
                         </span>
                       </td>
                       {projection.outlook.months.map((entry) => {

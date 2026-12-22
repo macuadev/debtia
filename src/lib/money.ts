@@ -72,6 +72,7 @@ export const DEBT_KINDS = [
   { value: "subscription", label: "Suscripción" },
   { value: "loan", label: "Préstamo" },
   { value: "other", label: "Otro" },
+  { value: "savings", label: "Ahorro" },
 ] as const;
 
 export function debtKindLabel(kind: string): string {
