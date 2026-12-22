@@ -615,7 +615,7 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
           type="range"
           min={BOWL_SCALE_MIN}
           max={BOWL_SCALE_MAX}
-          step={0.05}
+          step={0.02}
           value={look.scale}
           aria-label="Tamaño del platito"
           onChange={(event) => onChange({ scale: Number(event.target.value) })}
