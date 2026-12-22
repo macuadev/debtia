@@ -16,6 +16,7 @@ import {
 } from "@/lib/pet";
 import { bowlLookKey, disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
 import { createPetZones, type PetZoneLayer } from "@/components/pet/pet-zones";
+import { isPetDetailStudioOpen, PET_DETAIL_STUDIO_EVENT } from "@/lib/pet-detail-session";
 
 export type PetGroom = "lick" | "scratch";
 
@@ -669,6 +670,10 @@ export function PetScene(props: PetSceneProps) {
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
+      if (isPetDetailStudioOpen()) {
+        frame = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const live = propsRef.current;
@@ -883,6 +888,12 @@ export function PetScene(props: PetSceneProps) {
       renderer.render(scene, camera);
       frame = window.requestAnimationFrame(tick);
     };
+    const resumePreview = () => {
+      if (disposed || frame || isPetDetailStudioOpen()) return;
+      last = performance.now();
+      frame = window.requestAnimationFrame(tick);
+    };
+    window.addEventListener(PET_DETAIL_STUDIO_EVENT, resumePreview);
     frame = window.requestAnimationFrame(tick);
 
     const resetOrbit = () => {
@@ -936,6 +947,7 @@ export function PetScene(props: PetSceneProps) {
     return () => {
       disposed = true;
       window.cancelAnimationFrame(frame);
+      window.removeEventListener(PET_DETAIL_STUDIO_EVENT, resumePreview);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
@@ -947,7 +959,7 @@ export function PetScene(props: PetSceneProps) {
       zones.dispose();
       renderer.dispose();
     };
-  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, look.zones?.back, look.zones?.ears, look.zones?.paws, look.drawing, look.face, look.detail, props.kind, props.mood, bowlAppearance]);
+  }, [look.catStyle, look.fur, look.pattern, look.dogBreed, props.kind, props.mood, bowlAppearance]);
 
   return (
     <canvas
