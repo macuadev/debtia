@@ -1,39 +1,45 @@
 "use client";
 
 import { useState } from "react";
+import { notices } from "@/lib/notify";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setError("");
-    setInfo("");
 
     const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
-    const res = await fetch(endpoint, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      setLoading(false);
 
-    if (!res.ok) {
-      setError(data.error || "No se pudo continuar");
-      return;
-    }
+      if (!res.ok) {
+        notices.error(data.error || "No se pudo continuar");
+        return;
+      }
 
-    if (mode === "signup") {
-      setInfo("Cuenta creada. Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión.");
-      setMode("login");
+      if (mode === "signup") {
+        notices.info(
+          "Cuenta creada",
+          "Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión.",
+        );
+        setMode("login");
+        return;
+      }
+    } catch {
+      setLoading(false);
+      notices.error("No se pudo continuar", "Error de red");
       return;
     }
 
@@ -80,8 +86,6 @@ export default function LoginPage() {
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
         </label>
-        {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
-        {info ? <p className="text-sm text-[var(--ok)]">{info}</p> : null}
         <button
           type="submit"
           disabled={loading}
@@ -94,8 +98,6 @@ export default function LoginPage() {
           className="w-full text-sm text-[var(--muted)] hover:text-[var(--ink)]"
           onClick={() => {
             setMode((m) => (m === "login" ? "signup" : "login"));
-            setError("");
-            setInfo("");
           }}
         >
           {mode === "login" ? "¿Primera vez? Crear cuenta" : "Ya tengo cuenta — Entrar"}

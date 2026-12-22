@@ -1,4 +1,5 @@
 import { DisplayNameForm } from "@/components/DisplayNameForm";
+import { LoadNotice } from "@/components/LoadNotice";
 import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { PetSettings } from "@/components/pet/PetSettings";
 import { PrefsForm } from "@/components/PrefsForm";
@@ -10,16 +11,20 @@ export default async function AjustesPage() {
   const mode = storageMode();
   const user = await getSessionUser();
   let displayName = user?.displayName ?? "";
+  let profileFailed = false;
   try {
     const profile = await getStore().getProfile();
     displayName = greetingName(profile.display_name, user?.email ?? "");
   } catch (err) {
+    profileFailed = true;
     console.error("[ajustes] getProfile", err);
   }
   let prefs;
+  let prefsFailed = false;
   try {
     prefs = await getStore().getPrefs();
   } catch (err) {
+    prefsFailed = true;
     console.error("[ajustes] getPrefs", err);
     prefs = {
       user_id: "unknown",
@@ -32,6 +37,8 @@ export default async function AjustesPage() {
 
   return (
     <div className="space-y-6">
+      {profileFailed ? <LoadNotice title="No se pudo cargar el nombre" /> : null}
+      {prefsFailed ? <LoadNotice title="No se pudieron cargar las preferencias" /> : null}
       <section>
         <h1 className="font-[family-name:var(--font-display)] text-4xl">Ajustes</h1>
         <p className="mt-2 text-[var(--muted)]">

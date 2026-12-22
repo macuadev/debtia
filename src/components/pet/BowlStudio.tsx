@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
+import { notices } from "@/lib/notify";
 import {
   BOWL_ART_HEIGHT,
   BOWL_ART_WIDTH,
@@ -135,6 +136,10 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
   const [emoji, setEmoji] = useState<string>(BOWL_EMOJIS[0]);
   const [tooBig, setTooBig] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (tooBig) notices.warning("El dibujo quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.");
+  }, [tooBig]);
   const [screenTurned, setScreenTurned] = useState(false);
 
   useEffect(() => {
@@ -483,11 +488,6 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
         <Chip onClick={clearDrawing}>Borrar dibujo</Chip>
       </div>
       <p className="text-sm text-[var(--muted)]">{TOOLS.find((option) => option.id === tool)?.hint}</p>
-      {tooBig ? (
-        <p className="text-sm text-[var(--warn)]" role="alert">
-          El dibujo quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.
-        </p>
-      ) : null}
 
       {usesColor ? (
         <div className="rounded-xl bg-black/20 p-3 ring-1 ring-white/10">

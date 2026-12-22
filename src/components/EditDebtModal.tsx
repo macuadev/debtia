@@ -9,6 +9,7 @@ import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from
 import { HoldDeleteDialog } from "@/components/HoldDeleteDialog";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
+import { notices } from "@/lib/notify";
 
 type Props = {
   item: MonthItem;
@@ -79,7 +80,9 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       });
       if (!res.ok) {
         const data = await res.json();
-        setError(data.error || "No se pudo guardar");
+        const message = data.error || "No se pudo guardar";
+        setError(message);
+        notices.error("No se pudo actualizar la deuda", message);
         setSaving(false);
         return;
       }
@@ -93,7 +96,9 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
         });
         if (!payRes.ok) {
           const data = await payRes.json();
-          setError(data.error || "Guardado, pero falló el pago extra");
+          const message = data.error || "Guardado, pero falló el pago extra";
+          setError(message);
+          notices.error("No se pudo registrar el pago", message);
           setSaving(false);
           onSaved();
           return;
@@ -102,10 +107,12 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       }
 
       setSaving(false);
+      notices.success(extraPay > 0 ? "Deuda actualizada y pago registrado" : "Deuda actualizada", item.name);
       onSaved();
       onClose();
     } catch {
       setError("Error de red");
+      notices.error("No se pudo actualizar la deuda", "Error de red");
       setSaving(false);
     }
   }
@@ -114,45 +121,74 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
     const rem = Math.max(0, Number(item.remaining_amount));
     if (rem <= 0) return;
     setSaving(true);
-    const res = await fetch("/api/payments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ monthItemId: item.id, amount: rem, note: "Pago completo" }),
-    });
-    setSaving(false);
-    if (res.ok) feedDebtPet({ debtName: item.name, ...feedOrigin(payAllRef.current) });
-    onSaved();
-    onClose();
+    try {
+      const res = await fetch("/api/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthItemId: item.id, amount: rem, note: "Pago completo" }),
+      });
+      if (!res.ok) {
+        notices.error("No se pudo registrar el pago");
+        setSaving(false);
+        return;
+      }
+      feedDebtPet({ debtName: item.name, ...feedOrigin(payAllRef.current) });
+      notices.success("Pago registrado", item.name);
+      onSaved();
+      onClose();
+    } catch {
+      notices.error("No se pudo registrar el pago", "Error de red");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteDebt() {
     setSaving(true);
-    const res = await fetch("/api/month-items", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id }),
-    });
-    setSaving(false);
-    if (!res.ok) {
+    try {
+      const res = await fetch("/api/month-items", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id }),
+      });
+      if (!res.ok) {
+        setError("No se pudo eliminar la deuda");
+        notices.error("No se pudo eliminar la deuda");
+        return;
+      }
+      notices.success("Deuda eliminada", item.name);
+      onSaved();
+      onClose();
+    } catch {
       setError("No se pudo eliminar la deuda");
-      return;
+      notices.error("No se pudo eliminar la deuda", "Error de red");
+    } finally {
+      setSaving(false);
     }
-    onSaved();
-    onClose();
   }
 
   async function revertPaid() {
     if (Number(item.paid_amount) <= 0) return;
     if (!window.confirm("¿Revertir todos los pagos de esta deuda?")) return;
     setSaving(true);
-    await fetch("/api/payments", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ monthItemId: item.id, paidAmount: 0 }),
-    });
-    setSaving(false);
-    onSaved();
-    onClose();
+    try {
+      const res = await fetch("/api/payments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthItemId: item.id, paidAmount: 0 }),
+      });
+      if (!res.ok) {
+        notices.error("No se pudieron revertir los pagos");
+        return;
+      }
+      notices.success("Pagos revertidos", item.name);
+      onSaved();
+      onClose();
+    } catch {
+      notices.error("No se pudieron revertir los pagos", "Error de red");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function onIconSelected(file: File | null) {
@@ -166,15 +202,19 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       const res = await fetch("/api/icons", { method: "POST", body });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "No se pudo subir el icono");
+        const message = data.error || "No se pudo subir el icono";
+        setError(message);
+        notices.error(message);
         setUploadingIcon(false);
         return;
       }
       setIconUrl(data.iconUrl ?? null);
+      notices.success("Icono actualizado", item.name);
       setUploadingIcon(false);
       onSaved();
     } catch {
       setError("Error de red al subir el icono");
+      notices.error("No se pudo subir el icono", "Error de red");
       setUploadingIcon(false);
     }
   }
@@ -190,15 +230,19 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "No se pudo quitar el icono");
+        const message = data.error || "No se pudo quitar el icono";
+        setError(message);
+        notices.error(message);
         setUploadingIcon(false);
         return;
       }
       setIconUrl(null);
+      notices.success("Icono quitado", item.name);
       setUploadingIcon(false);
       onSaved();
     } catch {
       setError("Error de red al quitar el icono");
+      notices.error("No se pudo quitar el icono", "Error de red");
       setUploadingIcon(false);
     }
   }
@@ -364,8 +408,6 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
               Se suma al pagado al guardar. También podés editar “Pagado” arriba.
             </p>
           </div>
-
-          {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
 
           <div className="flex flex-wrap gap-2 pt-2">
             <button

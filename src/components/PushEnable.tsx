@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { notices } from "@/lib/notify";
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -10,24 +10,22 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 export function PushEnable() {
-  const [status, setStatus] = useState("");
-
   async function enable() {
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-        setStatus("Tu navegador no soporta push.");
+        notices.warning("Tu navegador no soporta push.");
         return;
       }
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setStatus("Permiso denegado.");
+        notices.warning("Permiso denegado.");
         return;
       }
       const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
       if (!key) {
-        setStatus("Falta NEXT_PUBLIC_VAPID_PUBLIC_KEY en el entorno.");
+        notices.error("Falta NEXT_PUBLIC_VAPID_PUBLIC_KEY en el entorno.");
         return;
       }
       const sub = await reg.pushManager.subscribe({
@@ -35,7 +33,7 @@ export function PushEnable() {
         applicationServerKey: urlBase64ToUint8Array(key),
       });
       const json = sub.toJSON();
-      await fetch("/api/push/subscribe", {
+      const res = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -43,9 +41,13 @@ export function PushEnable() {
           keys: json.keys,
         }),
       });
-      setStatus("Push activado en este dispositivo.");
+      if (!res.ok) {
+        notices.error("No se pudo activar el push");
+        return;
+      }
+      notices.success("Push activado en este dispositivo.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error activando push");
+      notices.error(err instanceof Error ? err.message : "Error activando push");
     }
   }
 
@@ -58,7 +60,6 @@ export function PushEnable() {
       >
         Activar notificaciones push
       </button>
-      {status ? <p className="text-sm text-[var(--muted)]">{status}</p> : null}
     </div>
   );
 }

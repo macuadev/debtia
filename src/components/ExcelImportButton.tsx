@@ -2,17 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { notices } from "@/lib/notify";
 
 export function ExcelImportButton() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
 
   async function onFile(file: File | null) {
     if (!file) return;
     setBusy(true);
-    setMsg("");
     try {
       const body = new FormData();
       body.append("file", file);
@@ -26,15 +25,16 @@ export function ExcelImportButton() {
         payments?: number;
       };
       if (!res.ok) {
-        setMsg(data.error || "Error al importar");
+        notices.error(data.error || "No se pudo importar el Excel");
         return;
       }
-      setMsg(
-        `Importado: ${data.months} meses, ${data.debts} deudas, ${data.items} ítems, ${data.payments} pagos.`,
+      notices.success(
+        "Excel importado",
+        `${data.months} meses, ${data.debts} deudas, ${data.items} ítems, ${data.payments} pagos.`,
       );
       router.refresh();
     } catch {
-      setMsg("No se pudo subir el archivo");
+      notices.error("No se pudo subir el archivo");
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -62,7 +62,6 @@ export function ExcelImportButton() {
       >
         {busy ? "Importando…" : "Importar Excel"}
       </button>
-      {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}
     </div>
   );
 }

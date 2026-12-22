@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { DEBT_KINDS, maskAmountInput, parseAmount } from "@/lib/money";
 import type { DebtKind } from "@/lib/types";
+import { notices } from "@/lib/notify";
 
 export function AddDebtForm({ year, month }: { year: number; month: number }) {
   const router = useRouter();
@@ -13,40 +14,44 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
   const [total, setTotal] = useState("");
   const [due, setDue] = useState("");
   const [kind, setKind] = useState<DebtKind | "">("");
-  const [msg, setMsg] = useState("");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setMsg("");
     const monthlyAmount = parseAmount(monthly);
     const totalAmount = parseAmount(total || monthly);
     if (!kind) {
-      setMsg("Elegí el tipo");
+      notices.warning("Elegí el tipo");
       return;
     }
     if (!monthlyAmount) {
-      setMsg("Ingresá un monto válido");
+      notices.warning("Ingresá un monto válido");
       return;
     }
-    const res = await fetch("/api/month-items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        year,
-        month,
-        name,
-        monthly_amount: monthlyAmount,
-        total_amount: totalAmount || monthlyAmount,
-        due_date: due || null,
-        kind,
-        is_subscription: kind === "subscription",
-      }),
-    });
-    if (!res.ok) {
-      const data = await res.json();
-      setMsg(data.error || "Error");
+    try {
+      const res = await fetch("/api/month-items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          year,
+          month,
+          name,
+          monthly_amount: monthlyAmount,
+          total_amount: totalAmount || monthlyAmount,
+          due_date: due || null,
+          kind,
+          is_subscription: kind === "subscription",
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        notices.error(data.error || "No se pudo guardar");
+        return;
+      }
+    } catch {
+      notices.error("No se pudo guardar", "Error de red");
       return;
     }
+    notices.success("Deuda agregada", name);
     setName("");
     setMonthly("");
     setTotal("");
@@ -96,7 +101,6 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
       <button type="submit" className="ui-btn ui-btn-primary">
         Guardar
       </button>
-      {msg ? <p className="sm:col-span-2 text-sm text-[var(--warn)]">{msg}</p> : null}
     </form>
   );
 }
