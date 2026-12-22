@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { NotificationPrefs } from "@/lib/types";
 import { Switch } from "@/components/ui/Switch";
+import { notices } from "@/lib/notify";
 
 export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
   const router = useRouter();
@@ -13,7 +14,6 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
   const [days, setDays] = useState(
     Array.isArray(prefs?.remind_days) ? prefs.remind_days.join(",") : "3,1,0",
   );
-  const [msg, setMsg] = useState("");
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -21,18 +21,31 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
       .split(",")
       .map((x) => Number(x.trim()))
       .filter((n) => Number.isFinite(n));
-    const res = await fetch("/api/prefs", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email_enabled: emailEnabled,
-        push_enabled: pushEnabled,
-        weekly_unpaid_reminder: weekly,
-        remind_days,
-      }),
-    });
-    setMsg(res.ok ? "Guardado." : "Error al guardar");
-    router.refresh();
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch("/api/prefs", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email_enabled: emailEnabled,
+              push_enabled: pushEnabled,
+              weekly_unpaid_reminder: weekly,
+              remind_days,
+            }),
+          });
+          if (!res.ok) throw new Error("No se pudieron guardar las preferencias");
+        },
+        {
+          loading: "Guardando preferencias",
+          success: "Preferencias guardadas",
+          error: "No se pudieron guardar las preferencias",
+        },
+      );
+      router.refresh();
+    } catch {
+      return;
+    }
   }
 
   return (
@@ -51,7 +64,6 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
       <button type="submit" className="ui-btn ui-btn-primary">
         Guardar preferencias
       </button>
-      {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}
     </form>
   );
 }

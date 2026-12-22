@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatAmount, maskAmountInput, parseAmount } from "@/lib/money";
+import { notices } from "@/lib/notify";
 
 export function SalaryForm({
   year,
@@ -22,12 +23,26 @@ export function SalaryForm({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    await fetch("/api/months/salary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ year, month, salary: parseAmount(value) }),
-    });
-    router.refresh();
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch("/api/months/salary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ year, month, salary: parseAmount(value) }),
+          });
+          if (!res.ok) throw new Error("No se pudo guardar el salario");
+        },
+        {
+          loading: "Guardando salario",
+          success: "Salario actualizado",
+          error: "No se pudo guardar el salario",
+        },
+      );
+      router.refresh();
+    } catch {
+      return;
+    }
   }
 
   return (

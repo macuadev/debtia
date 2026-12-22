@@ -2,27 +2,37 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { notices } from "@/lib/notify";
 
 export function DisplayNameForm({ displayName }: { displayName: string }) {
   const router = useRouter();
   const [name, setName] = useState(displayName);
-  const [msg, setMsg] = useState("");
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ displayName: name }),
-    });
-    const data = (await res.json()) as { displayName?: string; error?: string };
-    if (!res.ok) {
-      setMsg(data.error || "Error al guardar");
+    try {
+      const data = await notices.promise(
+        async () => {
+          const res = await fetch("/api/profile", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ displayName: name }),
+          });
+          const body = (await res.json()) as { displayName?: string; error?: string };
+          if (!res.ok) throw new Error(body.error || "No se pudo guardar el nombre");
+          return body;
+        },
+        {
+          loading: "Guardando nombre",
+          success: "Nombre guardado",
+          error: (err) => (err instanceof Error ? err.message : "No se pudo guardar el nombre"),
+        },
+      );
+      if (data.displayName) setName(data.displayName);
+      router.refresh();
+    } catch {
       return;
     }
-    if (data.displayName) setName(data.displayName);
-    setMsg("Guardado.");
-    router.refresh();
   }
 
   return (
@@ -41,7 +51,6 @@ export function DisplayNameForm({ displayName }: { displayName: string }) {
       <button type="submit" className="ui-btn ui-btn-primary">
         Guardar nombre
       </button>
-      {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}
     </form>
   );
 }

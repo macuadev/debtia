@@ -14,6 +14,7 @@ import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { StatCard } from "@/components/StatCard";
 import { SurplusCard } from "@/components/SurplusCard";
 import { surplusCardTone, surplusTone } from "@/lib/surplus";
+import { notices } from "@/lib/notify";
 
 function kindLabel(kind: string) {
   if (kind === "card") return "tarjeta";
@@ -120,7 +121,6 @@ export function ProjectionPlanner({
   );
   const [extraInput, setExtraInput] = useState(formatAmount(initialPlan.incomeExtra || 0));
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
   const [horizon, setHorizon] = useState(4);
   const [savingsInput, setSavingsInput] = useState(formatAmount(initialPlan.savingsMonthly || 0));
   const [spendingInput, setSpendingInput] = useState(
@@ -202,7 +202,6 @@ export function ProjectionPlanner({
 
   async function save() {
     setSaving(true);
-    setMessage("");
     const payload: ProjectionPlan = {
       ...plan,
       incomeSalary: parseAmount(salaryInput),
@@ -210,20 +209,32 @@ export function ProjectionPlanner({
       savingsMonthly: parseAmount(savingsInput),
       spendingMonthly: spendingInput ? parseAmount(spendingInput) : null,
     };
-    const res = await fetch("/api/projection", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    setSaving(false);
-    if (!res.ok) {
-      const data = await res.json();
-      setMessage(data.error || "No se pudo guardar la proyección");
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch("/api/projection", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.error || "No se pudo guardar la proyección");
+          }
+        },
+        {
+          loading: "Guardando proyección",
+          success: "Proyección guardada",
+          error: (err) => (err instanceof Error ? err.message : "No se pudo guardar la proyección"),
+        },
+      );
+      setPlan(payload);
+      router.refresh();
+    } catch {
       return;
+    } finally {
+      setSaving(false);
     }
-    setPlan(payload);
-    setMessage("Proyección guardada");
-    router.refresh();
   }
 
   return (
@@ -287,7 +298,6 @@ export function ProjectionPlanner({
           >
             {saving ? "Guardando…" : "Guardar proyección"}
           </button>
-          {message ? <p className="text-sm text-[var(--ok)]">{message}</p> : null}
         </div>
       </section>
 

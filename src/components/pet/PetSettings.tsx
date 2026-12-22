@@ -53,6 +53,7 @@ import {
   type PetPrefs,
   type PetStatus,
 } from "@/lib/pet";
+import { notices } from "@/lib/notify";
 
 function subscribePrefs(onStoreChange: () => void) {
   window.addEventListener(PET_PREFS_EVENT, onStoreChange);
@@ -125,6 +126,7 @@ function PetNameForm({ kind, petName }: { kind: PetKind; petName: string }) {
       onSubmit={(event) => {
         event.preventDefault();
         savePetName(kind, draftName);
+        notices.success("Nombre de la mascota guardado");
       }}
     >
       <label className="block text-sm text-[var(--muted)]">
@@ -170,7 +172,10 @@ export function PetSettings() {
   useEffect(() => {
     let cancelled = false;
     fetch("/api/pet")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) throw new Error("No se pudo cargar el estado de la mascota");
+        return res.json();
+      })
       .then((data: PetStatus | null) => {
         if (!cancelled && data) setStatus(data);
       })
