@@ -209,7 +209,7 @@ export function PetSettings() {
         })}
       </div>
 
-      <PetNameForm key={kind} kind={kind} petName={petName} />
+      <PetNameForm key={`name-${kind}`} kind={kind} petName={petName} />
 
       <PetPhotoImport kind={kind} />
 
@@ -311,7 +311,7 @@ export function PetSettings() {
         </div>
       </div>
 
-      <PetZonePainter key={kind} kind={kind} look={look} onChange={(patch) => savePetLook(kind, patch)} />
+      <PetZonePainter key={`paint-${kind}`} kind={kind} look={look} onChange={(patch) => savePetLook(kind, patch)} />
 
       <label className="block text-sm text-[var(--muted)]">
         Tamaño de la mascota

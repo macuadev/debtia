@@ -1,5 +1,7 @@
 export const PET_DETAIL_SIZE = 1024;
 export const PET_DETAIL_BRUSH = 28;
+/** UV gap that means the finger crossed a seam instead of staying on one island. */
+export const PET_DETAIL_SEAM = 96;
 
 export type DetailPoint = { x: number; y: number };
 
@@ -41,6 +43,35 @@ export function strokeDetail(
     ctx.fillStyle = options.erase ? "#000" : options.color;
     ctx.fill();
   }
+  ctx.restore();
+}
+
+/** Keep a drag continuous on the cat. A UV jump is a seam, so stamp instead of drawing across the atlas. */
+export function connectDetailStroke(
+  ctx: CanvasRenderingContext2D,
+  from: DetailPoint | null,
+  to: DetailPoint,
+  options: { color: string; size: number; erase: boolean },
+) {
+  if (!from) {
+    strokeDetail(ctx, to, to, options);
+    return;
+  }
+  const gap = Math.hypot(to.x - from.x, to.y - from.y);
+  if (gap > Math.max(PET_DETAIL_SEAM, options.size * 2.4)) {
+    // Seam: stamp the new island. Screen-space samples keep the visible stroke continuous.
+    strokeDetail(ctx, to, to, options);
+    return;
+  }
+  strokeDetail(ctx, from, to, options);
+}
+
+export function fillDetail(ctx: CanvasRenderingContext2D, color: string) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
 }
 

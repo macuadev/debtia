@@ -7,13 +7,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createPetZones, type PetZoneLayer } from "@/components/pet/pet-zones";
 import {
   PET_DETAIL_BRUSH,
+  connectDetailStroke,
   createDetailCanvas,
+  fillDetail,
   loadDetailImage,
-  sampleImageColor,
-  strokeDetail,
   uvToDetailPoint,
   type DetailPoint,
 } from "@/lib/pet-detail";
+import { setPetDetailStudioOpen } from "@/lib/pet-detail-session";
 import { notices } from "@/lib/notify";
 import {
   DEFAULT_PET_LOOKS,
@@ -24,36 +25,19 @@ import {
   type PetLook,
 } from "@/lib/pet";
 
-const TOOLS = [
-  { id: "orbit", label: "Girar", hint: "Arrastrá para girar. Usá la rueda o pellizcá para acercarte." },
-  { id: "paint", label: "Pintar", hint: "Elegí un color y pintá cualquier parte del cuerpo." },
-  { id: "erase", label: "Borrar", hint: "Pasá la goma para sacar la pintura de detalle." },
-  { id: "repaint", label: "Repintar", hint: "Volvé a pintar encima con el color elegido." },
-  { id: "eyedrop", label: "Cuentagotas", hint: "Tocá la foto del gatito para tomar el color exacto." },
-] as const;
-
-type Tool = (typeof TOOLS)[number]["id"];
-
-const REGIONS = [
-  { id: "nose", label: "Nariz", bones: ["jaw", "head"], offset: new THREE.Vector3(0.04, 0.1, 0.32), distance: 0.7 },
-  { id: "whiskers", label: "Bigotes", bones: ["head", "jaw"], offset: new THREE.Vector3(0.26, 0.04, 0.22), distance: 0.66 },
-  { id: "ears", label: "Orejas", bones: ["ear.L", "ear.R", "ear.L_02"], offset: new THREE.Vector3(0.12, 0.24, 0.18), distance: 0.78 },
-  { id: "inner-ears", label: "Interior de orejas", bones: ["head", "ear.L", "ear.R"], offset: new THREE.Vector3(0.02, 0.08, 0.38), distance: 0.58 },
-  { id: "paws", label: "Patitas", bones: ["frontFoot.L", "frontToe.L", "frontFoot.R"], offset: new THREE.Vector3(0.18, 0.08, 0.22), distance: 0.62 },
-  { id: "belly", label: "Pancita", bones: ["hips", "spine2"], offset: new THREE.Vector3(0.2, -0.42, 0.16), distance: 0.86 },
-  { id: "back", label: "Espalda", bones: ["spine2", "spine_04", "chest"], offset: new THREE.Vector3(0.08, 0.32, 0.08), distance: 0.84 },
-  { id: "tail", label: "Cola", bones: ["tail3", "tail4", "tail2", "tail_05"], offset: new THREE.Vector3(-0.26, 0.12, 0.12), distance: 0.74 },
-] as const;
-
 const PAINT_SWATCHES = [
   ...FUR_SWATCHES,
   { id: "rosa", label: "Rosa", value: "#e28aa0" },
   { id: "rojo", label: "Rojo", value: "#c4455a" },
 ] as const;
 
-const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
 const DIST_MIN = 0.16;
 const DIST_MAX = 2.4;
+const BRUSH_MIN = 4;
+const BRUSH_MAX = 64;
+
+type Mode = "hand" | "paint" | "erase";
+type Sheet = "none" | "tools" | "colors";
 
 type View = {
   renderer: THREE.WebGLRenderer;
@@ -63,38 +47,26 @@ type View = {
   zones: PetZoneLayer;
   paint: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
+  meshes: THREE.Mesh[];
   target: THREE.Vector3;
   yaw: number;
   pitch: number;
   distance: number;
 };
 
-type Gesture = {
+type PointerTrack = { x: number; y: number };
+
+type Stroke = {
   pointerId: number;
-  mode: "orbit" | "paint" | "pinch";
+  last: DetailPoint | null;
   x: number;
   y: number;
-  last: DetailPoint | null;
-  pinch: number;
 };
 
 function modelUrl(kind: PetKind, breed: DogBreed) {
   if (kind === "dog") return `/pets/models/dog-${breed}.glb`;
   if (kind === "bunny") return "/pets/models/rabbit.glb";
   return "/pets/models/cat.glb";
-}
-
-function isLikelyImage(file: File) {
-  if (file.type.startsWith("image/")) return true;
-  return !file.type && IMAGE_EXT.test(file.name);
-}
-
-function findBone(root: THREE.Object3D, names: readonly string[]) {
-  for (const name of names) {
-    const node = root.getObjectByName(name) ?? root.getObjectByName(name.replaceAll(".", ""));
-    if (node) return node;
-  }
-  return null;
 }
 
 function applyCamera(view: View) {
@@ -123,7 +95,7 @@ function paintMeshes(root: THREE.Object3D) {
 }
 
 function hitPoint(view: View, canvas: HTMLCanvasElement, clientX: number, clientY: number): DetailPoint | null {
-  if (!view.root) return null;
+  if (!view.root || view.meshes.length === 0) return null;
   const rect = canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2(
     ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
@@ -132,7 +104,7 @@ function hitPoint(view: View, canvas: HTMLCanvasElement, clientX: number, client
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, view.camera);
   view.root.updateMatrixWorld(true);
-  const hit = raycaster.intersectObjects(paintMeshes(view.root), false)[0];
+  const hit = raycaster.intersectObjects(view.meshes, false)[0];
   if (!hit?.uv) return null;
   return uvToDetailPoint(hit.uv);
 }
@@ -175,6 +147,18 @@ function tintModel(root: THREE.Object3D, look: PetLook, kind: PetKind, zones: Pe
   });
 }
 
+function pinchDistance(points: PointerTrack[]) {
+  if (points.length < 2) return 0;
+  return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+}
+
+function pinchCenter(points: PointerTrack[]) {
+  return {
+    x: (points[0].x + points[1].x) / 2,
+    y: (points[0].y + points[1].y) / 2,
+  };
+}
+
 export function PetDetailStudio({
   kind,
   look,
@@ -185,31 +169,38 @@ export function PetDetailStudio({
   onChange: (patch: Partial<PetLook>) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const photoRef = useRef<HTMLImageElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const viewRef = useRef<View | null>(null);
-  const gestureRef = useRef<Gesture | null>(null);
   const lookRef = useRef(look);
+  const modeRef = useRef<Mode>("hand");
+  const colorRef = useRef(look.fur || "#c4844c");
+  const brushRef = useRef(PET_DETAIL_BRUSH);
+  const pointersRef = useRef(new Map<number, PointerTrack>());
+  const strokeRef = useRef<Stroke | null>(null);
+  const pinchRef = useRef({ distance: 0, x: 0, y: 0 });
+  const paintFrame = useRef(0);
+  const onChangeRef = useRef(onChange);
   const [fullscreen, setFullscreen] = useState(false);
-  const [tool, setTool] = useState<Tool>("paint");
+  const [mode, setMode] = useState<Mode>("hand");
+  const [sheet, setSheet] = useState<Sheet>("tools");
   const [paintColor, setPaintColor] = useState(look.fur || "#c4844c");
   const [brush, setBrush] = useState(PET_DETAIL_BRUSH);
   const [tooBig, setTooBig] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (tooBig) notices.warning("El detalle quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.");
   }, [tooBig]);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [region, setRegion] = useState<string>("nose");
-  const [zoom, setZoom] = useState(1.85);
 
   useEffect(() => {
     lookRef.current = look;
+    modeRef.current = mode;
+    colorRef.current = paintColor;
+    brushRef.current = brush;
+    onChangeRef.current = onChange;
   });
 
   useEffect(() => {
     if (!fullscreen) return;
+    setPetDetailStudioOpen(true);
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
@@ -217,16 +208,11 @@ export function PetDetailStudio({
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      setPetDetailStudioOpen(false);
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
     };
   }, [fullscreen]);
-
-  useEffect(() => {
-    return () => {
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
-    };
-  }, [photoUrl]);
 
   useLayoutEffect(() => {
     if (!fullscreen) return;
@@ -239,7 +225,7 @@ export function PetDetailStudio({
       canvas.dataset.failed = "1";
       return;
     }
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 20);
@@ -264,6 +250,7 @@ export function PetDetailStudio({
       zones,
       paint,
       texture,
+      meshes: [],
       target: new THREE.Vector3(0, 0.38, 0),
       yaw: 0.55,
       pitch: 0.12,
@@ -289,41 +276,38 @@ export function PetDetailStudio({
       const root = gltf.scene;
       frameModel(root);
       tintModel(root, lookRef.current, kind, zones);
-        zones.update(lookRef.current, false);
-        zones.previewDetail(paint);
-        scene.add(root);
-        view.root = root;
-        const box = new THREE.Box3().setFromObject(root);
-        const sphere = box.getBoundingSphere(new THREE.Sphere());
-        view.target.copy(sphere.center);
-        view.distance = THREE.MathUtils.clamp(sphere.radius * 3.4, 1.35, DIST_MAX);
-        setZoom(view.distance);
-        const drawing = lookRef.current.detail ?? "";
-        void loadDetailImage(drawing).then((image) => {
-          if (cancelled || viewRef.current !== view) return;
-          const ctx = paint.getContext("2d");
-          if (!ctx) return;
-          ctx.clearRect(0, 0, paint.width, paint.height);
-          if (image) ctx.drawImage(image, 0, 0, paint.width, paint.height);
-          zones.previewDetail(paint);
-          syncTexture(view);
-        });
-        render(view);
-      },
-    );
-
-    const tick = () => {
-      if (viewRef.current !== view) return;
       zones.update(lookRef.current, false);
+      zones.previewDetail(paint);
+      scene.add(root);
+      view.root = root;
+      view.meshes = paintMeshes(root);
+      const box = new THREE.Box3().setFromObject(root);
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      view.target.copy(sphere.center);
+      view.yaw = 0.35;
+      view.pitch = 0.08;
+      view.distance = THREE.MathUtils.clamp(sphere.radius * 5.6, 1.8, DIST_MAX);
+      const drawing = lookRef.current.detail ?? "";
+      void loadDetailImage(drawing).then((image) => {
+        if (cancelled || viewRef.current !== view) return;
+        const ctx = paint.getContext("2d");
+        if (!ctx) return;
+        ctx.clearRect(0, 0, paint.width, paint.height);
+        if (image) ctx.drawImage(image, 0, 0, paint.width, paint.height);
+        zones.previewDetail(paint);
+        syncTexture(view);
+      });
       render(view);
-      frame = window.requestAnimationFrame(tick);
-    };
-    let frame = window.requestAnimationFrame(tick);
+    });
+
+    zones.update(lookRef.current, false);
+    render(view);
 
     return () => {
       cancelled = true;
       if (viewRef.current === view) viewRef.current = null;
-      window.cancelAnimationFrame(frame);
+      if (paintFrame.current) window.cancelAnimationFrame(paintFrame.current);
+      paintFrame.current = 0;
       observer.disconnect();
       zones.dispose();
       texture.dispose();
@@ -331,50 +315,83 @@ export function PetDetailStudio({
     };
   }, [fullscreen, kind]);
 
-  const commit = () => {
+  const flushPaint = () => {
+    paintFrame.current = 0;
     const view = viewRef.current;
-    if (!view) return;
-    const next = view.paint.toDataURL("image/png");
-    const oversized = next.length > PET_DETAIL_MAX;
-    setTooBig(oversized);
-    view.paint.dataset.dirty = "0";
-    if (!oversized) onChange({ detail: next });
-  };
-
-  const paintTo = (point: DetailPoint) => {
-    const view = viewRef.current;
-    const gesture = gestureRef.current;
-    if (!view || !gesture) return;
-    const ctx = view.paint.getContext("2d");
-    if (!ctx) return;
-    const from = gesture.last ?? point;
-    const jumped = Math.hypot(point.x - from.x, point.y - from.y) > 90;
-    strokeDetail(ctx, jumped ? point : from, point, {
-      color: paintColor,
-      size: tool === "erase" ? brush * 1.6 : brush,
-      erase: tool === "erase",
-    });
-    gesture.last = point;
-    view.paint.dataset.dirty = "1";
+    if (!view || view.paint.dataset.dirty !== "1") return;
     syncTexture(view);
   };
 
-  const focusRegion = (id: (typeof REGIONS)[number]["id"]) => {
+  const schedulePaint = () => {
+    if (paintFrame.current) return;
+    paintFrame.current = window.requestAnimationFrame(flushPaint);
+  };
+
+  const paintTo = (point: DetailPoint | null) => {
     const view = viewRef.current;
-    const regionDef = REGIONS.find((item) => item.id === id);
-    if (!view?.root || !regionDef) return;
-    const bone = findBone(view.root, regionDef.bones);
-    const point = new THREE.Vector3();
-    if (bone) bone.getWorldPosition(point);
-    else new THREE.Box3().setFromObject(view.root).getCenter(point);
-    if (id === "belly") point.y -= 0.08;
-    view.target.copy(point);
-    view.distance = regionDef.distance;
-    const offset = regionDef.offset.clone().normalize();
-    view.yaw = Math.atan2(offset.x, offset.z);
-    view.pitch = THREE.MathUtils.clamp(Math.asin(offset.y), -0.9, 1.1);
-    setRegion(id);
-    setZoom(view.distance);
+    const stroke = strokeRef.current;
+    if (!view || !stroke) return;
+    if (!point) {
+      stroke.last = null;
+      return;
+    }
+    const ctx = view.paint.getContext("2d");
+    if (!ctx) return;
+    const erase = modeRef.current === "erase";
+    connectDetailStroke(ctx, stroke.last, point, {
+      color: colorRef.current,
+      size: erase ? brushRef.current * 1.6 : brushRef.current,
+      erase,
+    });
+    stroke.last = point;
+    view.paint.dataset.dirty = "1";
+    schedulePaint();
+  };
+
+  const fillBody = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    const ctx = view.paint.getContext("2d");
+    if (!ctx) return;
+    fillDetail(ctx, colorRef.current);
+    view.paint.dataset.dirty = "1";
+    setTooBig(false);
+    syncTexture(view);
+    setMode("paint");
+    setSheet("none");
+  };
+
+  const saveDetail = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    const ctx = view.paint.getContext("2d");
+    if (!ctx) return;
+    const pixels = ctx.getImageData(0, 0, view.paint.width, view.paint.height).data;
+    let ink = false;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] > 8) {
+        ink = true;
+        break;
+      }
+    }
+    if (!ink) {
+      onChangeRef.current({ detail: "" });
+      view.paint.dataset.dirty = "0";
+      return;
+    }
+    const next = view.paint.toDataURL("image/png");
+    const oversized = next.length > PET_DETAIL_MAX;
+    setTooBig(oversized);
+    if (oversized) return;
+    onChangeRef.current({ detail: next });
+    view.paint.dataset.dirty = "0";
+  };
+
+  const orbitBy = (dx: number, dy: number) => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.yaw -= dx * 0.01;
+    view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.01, -1.15, 1.2);
     render(view);
   };
 
@@ -382,346 +399,359 @@ export function PetDetailStudio({
     const view = viewRef.current;
     if (!view) return;
     view.distance = THREE.MathUtils.clamp(view.distance * factor, DIST_MIN, DIST_MAX);
-    setZoom(view.distance);
     render(view);
-  };
-
-  const clearDetail = () => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.paint.getContext("2d")?.clearRect(0, 0, view.paint.width, view.paint.height);
-    view.paint.dataset.dirty = "0";
-    setTooBig(false);
-    syncTexture(view);
-    onChange({ detail: "" });
-  };
-
-  const onPickPhoto = (file: File | null) => {
-    if (!file) return;
-    if (!isLikelyImage(file)) {
-      notices.warning("Elegí una foto (JPG, PNG, WEBP o similar).");
-      return;
-    }
-    if (file.size > 8_000_000) {
-      notices.warning("La foto pesa demasiado. Probá con una de menos de 8 MB.");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPhotoUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return url;
-    });
-    setTool("eyedrop");
-  };
-
-  const samplePhoto = (event: React.PointerEvent<HTMLImageElement>) => {
-    const image = photoRef.current;
-    if (!image || !image.naturalWidth) return;
-    const rect = image.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * image.naturalWidth;
-    const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * image.naturalHeight;
-    const color = sampleImageColor(image, image.naturalWidth, image.naturalHeight, x, y);
-    if (!color) return;
-    setPaintColor(color);
-    setPicked(color);
-    setTool("paint");
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = event.currentTarget;
     const view = viewRef.current;
     if (!view) return;
-    canvas.setPointerCapture(event.pointerId);
-    if (tool === "orbit" || event.button === 1 || event.button === 2) {
-      gestureRef.current = {
-        pointerId: event.pointerId,
-        mode: "orbit",
-        x: event.clientX,
-        y: event.clientY,
-        last: null,
-        pinch: 0,
-      };
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Some browsers reject capture if the pointer already ended.
+    }
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointersRef.current.size >= 2) {
+      if (strokeRef.current) {
+        strokeRef.current = null;
+        const viewNow = viewRef.current;
+        if (viewNow?.paint.dataset.dirty === "1") syncTexture(viewNow);
+      }
+      const points = [...pointersRef.current.values()];
+      const center = pinchCenter(points);
+      pinchRef.current = { distance: pinchDistance(points), x: center.x, y: center.y };
       return;
     }
-    if (tool === "eyedrop") return;
+    if (modeRef.current === "hand") return;
     const point = hitPoint(view, canvas, event.clientX, event.clientY);
-    gestureRef.current = {
+    strokeRef.current = {
       pointerId: event.pointerId,
-      mode: "paint",
+      last: null,
       x: event.clientX,
       y: event.clientY,
-      last: point,
-      pinch: 0,
     };
     if (point) paintTo(point);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const gesture = gestureRef.current;
     const view = viewRef.current;
-    if (!gesture || !view || gesture.pointerId !== event.pointerId) return;
-    if (gesture.mode === "orbit") {
-      view.yaw -= (event.clientX - gesture.x) * 0.01;
-      view.pitch = THREE.MathUtils.clamp(view.pitch + (event.clientY - gesture.y) * 0.01, -1.15, 1.2);
-      gesture.x = event.clientX;
-      gesture.y = event.clientY;
-      render(view);
+    const tracked = pointersRef.current.get(event.pointerId);
+    if (!view || !tracked) return;
+    const previous = { x: tracked.x, y: tracked.y };
+    tracked.x = event.clientX;
+    tracked.y = event.clientY;
+
+    if (pointersRef.current.size >= 2) {
+      const points = [...pointersRef.current.values()].slice(0, 2);
+      const center = pinchCenter(points);
+      const distance = pinchDistance(points);
+      if (pinchRef.current.distance > 0 && distance > 0) {
+        zoomBy(pinchRef.current.distance / distance);
+      }
+      orbitBy(center.x - pinchRef.current.x, center.y - pinchRef.current.y);
+      pinchRef.current = { distance, x: center.x, y: center.y };
       return;
     }
-    const steps = Math.max(1, Math.ceil(Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) / 2));
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const point = hitPoint(
-        view,
-        event.currentTarget,
-        gesture.x + (event.clientX - gesture.x) * t,
-        gesture.y + (event.clientY - gesture.y) * t,
-      );
-      if (point) paintTo(point);
+
+    if (modeRef.current === "hand") {
+      orbitBy(event.clientX - previous.x, event.clientY - previous.y);
+      return;
     }
-    gesture.x = event.clientX;
-    gesture.y = event.clientY;
+
+    const stroke = strokeRef.current;
+    if (!stroke || stroke.pointerId !== event.pointerId) return;
+    const canvas = event.currentTarget;
+    const coalesced = event.nativeEvent.getCoalescedEvents?.() ?? [];
+    const samples = coalesced.length > 0 ? coalesced : [event.nativeEvent];
+    for (const sample of samples) {
+      const dist = Math.hypot(sample.clientX - stroke.x, sample.clientY - stroke.y);
+      const steps = Math.max(1, Math.ceil(dist / 6));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        paintTo(
+          hitPoint(
+            view,
+            canvas,
+            stroke.x + (sample.clientX - stroke.x) * t,
+            stroke.y + (sample.clientY - stroke.y) * t,
+          ),
+        );
+      }
+      stroke.x = sample.clientX;
+      stroke.y = sample.clientY;
+    }
   };
 
-  const endGesture = () => {
-    const gesture = gestureRef.current;
-    gestureRef.current = null;
-    if (gesture?.mode === "paint") commit();
+  const endPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current.distance = 0;
+    const stroke = strokeRef.current;
+    if (!stroke || stroke.pointerId !== event.pointerId) return;
+    strokeRef.current = null;
+    if (paintFrame.current) {
+      window.cancelAnimationFrame(paintFrame.current);
+      paintFrame.current = 0;
+    }
+    const view = viewRef.current;
+    if (view?.paint.dataset.dirty === "1") syncTexture(view);
   };
 
-  const editor = (
-    <div className="flex min-h-full flex-col gap-3 p-3 sm:p-4 lg:h-full lg:min-h-0">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]">Modo detalle</p>
-          <p className="text-xs text-[var(--muted)]">
-            Acercate a la nariz, patitas, pancita, espalda, orejas, bigotes o cola y pintá con el color real.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setFullscreen(false)}
-          className="rounded-full bg-[var(--chip)] px-3 py-1.5 text-sm text-[var(--ink)]"
-        >
-          Cerrar
-        </button>
-      </div>
-
-      <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.8fr)]">
-        <div className="flex flex-col gap-2 lg:min-h-0">
-          <canvas
-            ref={canvasRef}
-            className="h-[46vh] w-full touch-none rounded-2xl bg-black/30 ring-1 ring-white/10 lg:h-auto lg:min-h-[42vh] lg:flex-1"
-            aria-label="Gatito 3D para pintar en detalle"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={endGesture}
-            onPointerCancel={endGesture}
-            onWheel={(event) => {
-              event.preventDefault();
-              zoomBy(event.deltaY > 0 ? 1.08 : 0.92);
-            }}
-            onContextMenu={(event) => event.preventDefault()}
-          />
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Acercar partes del cuerpo">
-            {REGIONS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={region === item.id}
-                onClick={() => focusRegion(item.id)}
-                className={`rounded-full px-3 py-1.5 text-sm ${
-                  region === item.id ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => zoomBy(0.82)}
-              className="shrink-0 rounded-full bg-[var(--chip)] px-3 py-1.5 text-sm text-[var(--ink)]"
-            >
-              Acercar
-            </button>
-            <button
-              type="button"
-              onClick={() => zoomBy(1.18)}
-              className="shrink-0 rounded-full bg-[var(--chip)] px-3 py-1.5 text-sm text-[var(--ink)]"
-            >
-              Alejar
-            </button>
-            <label className="flex min-w-40 flex-1 items-center gap-2 text-xs text-[var(--muted)]">
-              Zoom
-              <input
-                type="range"
-                min={DIST_MIN}
-                max={DIST_MAX}
-                step={0.02}
-                value={zoom}
-                aria-label="Zoom del modo detalle"
-                onChange={(event) => {
-                  const view = viewRef.current;
-                  if (!view) return;
-                  view.distance = Number(event.target.value);
-                  setZoom(view.distance);
-                  render(view);
-                }}
-                className="w-full accent-[var(--accent)]"
-              />
-            </label>
-          </div>
-        </div>
-
-        <div className="space-y-3 lg:min-h-0 lg:overflow-y-auto">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Herramientas de detalle">
-            {TOOLS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={tool === option.id}
-                onClick={() => setTool(option.id)}
-                className={`rounded-full px-3 py-1.5 text-sm ${
-                  tool === option.id ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={clearDetail}
-              className="rounded-full bg-[var(--chip)] px-3 py-1.5 text-sm text-[var(--ink)]"
-            >
-              Borrar detalle
-            </button>
-          </div>
-          <p className="text-sm text-[var(--muted)]">{TOOLS.find((option) => option.id === tool)?.hint}</p>
-
-          <label className="block text-xs text-[var(--muted)]">
-            Tamaño del pincel
-            <input
-              type="range"
-              min={6}
-              max={48}
-              step={1}
-              value={brush}
-              aria-label="Tamaño del pincel de detalle"
-              onChange={(event) => setBrush(Number(event.target.value))}
-              className="mt-2 w-full accent-[var(--accent)]"
-            />
-          </label>
-
-          <div className="rounded-xl bg-black/20 p-3 ring-1 ring-white/10">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-sm text-[var(--ink)]">Paleta</p>
-              <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                Cualquier color
-                <input
-                  type="color"
-                  value={paintColor}
-                  aria-label="Color personalizado del pincel"
-                  onChange={(event) => setPaintColor(event.target.value)}
-                  className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Paleta de colores">
-              {PAINT_SWATCHES.map((swatch) => {
-                const selected = swatch.value.toLowerCase() === paintColor.toLowerCase();
-                return (
-                  <button
-                    key={swatch.id}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={swatch.label}
-                    title={swatch.label}
-                    onClick={() => setPaintColor(swatch.value)}
-                    className={`h-8 w-8 rounded-full ring-2 ${selected ? "ring-[var(--ok)]" : "ring-white/15"}`}
-                    style={{ background: swatch.value }}
-                  />
-                );
-              })}
-              <span
-                className="h-8 w-8 rounded-full ring-2 ring-[var(--ok)]"
-                style={{ background: paintColor }}
-                title={paintColor}
-                aria-label={`Color actual ${paintColor}`}
-              />
-            </div>
-            {picked ? <p className="mt-2 text-xs text-[var(--muted)]">Color tomado de la foto: {picked}</p> : null}
-          </div>
-
-          <div className="space-y-2 rounded-xl bg-black/20 p-3 ring-1 ring-white/10">
-            <p className="text-sm text-[var(--ink)]">Foto de referencia</p>
-            <p className="text-xs text-[var(--muted)]">
-              Subí la foto del gatito real y usá el cuentagotas para pintar cada zona con su color.
-            </p>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif"
-              aria-label="Subir foto del gatito real"
-              className="sr-only"
-              onChange={(event) => {
-                onPickPhoto(event.target.files?.[0] ?? null);
-                event.currentTarget.value = "";
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white"
-            >
-              Subir foto del gatito
-            </button>
-            {photoUrl ? (
-              <img
-                ref={photoRef}
-                src={photoUrl}
-                alt="Foto de referencia del gatito"
-                className={`max-h-56 w-full rounded-xl object-contain ring-1 ring-white/10 ${
-                  tool === "eyedrop" ? "cursor-crosshair" : "cursor-pointer"
-                }`}
-                onPointerDown={samplePhoto}
-              />
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const chooseColor = (color: string) => {
+    setPaintColor(color);
+    setMode("paint");
+    setSheet("none");
+  };
 
   if (!fullscreen) {
     return (
-      <div className="space-y-2 rounded-xl bg-black/15 p-3">
-        <p className="text-sm text-[var(--ink)]">Modo detalle</p>
-        <p className="text-xs text-[var(--muted)]">
-          Pantalla completa con zoom para pintar nariz, patitas, pancita, espalda, orejas, bigotes y cola. El modo de
-          manchas en cola y cabeza sigue disponible.
-        </p>
-        <button
-          type="button"
-          onClick={() => setFullscreen(true)}
-          className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white"
-        >
-          Abrir modo detalle
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setMode("hand");
+          setSheet("tools");
+          setFullscreen(true);
+        }}
+        className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white"
+      >
+        Abrir detalle del cuerpo
+      </button>
     );
   }
 
   const shell = (
     <div
-      className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--background)] lg:overflow-hidden"
+      className="fixed inset-0 z-[90] bg-[var(--background)]"
       role="dialog"
       aria-modal="true"
-      aria-label="Editor de detalle del gatito a pantalla completa"
+      aria-label="Detalle del cuerpo"
     >
-      {editor}
+      <canvas
+        ref={canvasRef}
+        className="h-full w-full touch-none"
+        aria-label="Gatito 3D para pintar en detalle"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onWheel={(event) => {
+          event.preventDefault();
+          zoomBy(event.deltaY > 0 ? 1.08 : 0.92);
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+
+      <div className="absolute right-3 top-3 flex gap-2">
+        <button
+          type="button"
+          onClick={saveDetail}
+          aria-label="Guardar detalle"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-white"
+        >
+          <SaveIcon />
+        </button>
+        <button
+          type="button"
+          onClick={() => setFullscreen(false)}
+          aria-label="Cerrar detalle del cuerpo"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--panel)]/90 text-[var(--ink)] ring-1 ring-white/10"
+        >
+          <CloseIcon />
+        </button>
+      </div>
+
+      {sheet === "none" ? (
+        <button
+          type="button"
+          onClick={() => setSheet("tools")}
+          aria-label="Abrir opciones de pintura"
+          className="absolute bottom-16 right-3 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--panel)]/90 text-[var(--ink)] ring-1 ring-white/10"
+        >
+          <MenuIcon />
+        </button>
+      ) : null}
+
+      {sheet === "tools" ? (
+        <div className="absolute inset-x-3 bottom-16 space-y-3 rounded-2xl bg-[var(--panel)]/95 p-3 ring-1 ring-white/10">
+          <div className="flex flex-wrap gap-2">
+            <IconButton
+              label="Mover el gato"
+              pressed={mode === "hand"}
+              onClick={() => {
+                setMode("hand");
+                setSheet("none");
+              }}
+            >
+              <HandIcon />
+            </IconButton>
+            <IconButton
+              label="Pintar"
+              pressed={mode === "paint"}
+              onClick={() => {
+                setMode("paint");
+                setSheet("colors");
+              }}
+            >
+              <BrushIcon />
+            </IconButton>
+            <IconButton
+              label="Borrar"
+              pressed={mode === "erase"}
+              onClick={() => {
+                setMode("erase");
+                setSheet("none");
+              }}
+            >
+              <EraseIcon />
+            </IconButton>
+            <IconButton label="Pintar todo el cuerpo" onClick={fillBody}>
+              <FillIcon />
+            </IconButton>
+          </div>
+          <div className="flex items-center gap-3">
+            <BrushIcon small />
+            <input
+              type="range"
+              min={BRUSH_MIN}
+              max={BRUSH_MAX}
+              step={1}
+              value={brush}
+              aria-label="Tamaño del pincel"
+              onChange={(event) => setBrush(Number(event.target.value))}
+              className="w-full accent-[var(--accent)]"
+            />
+            <span
+              aria-hidden
+              className="rounded-full bg-[var(--ink)]"
+              style={{ width: Math.max(8, brush / 2), height: Math.max(8, brush / 2) }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {sheet === "colors" ? (
+        <div className="absolute inset-x-3 bottom-16 rounded-2xl bg-[var(--panel)]/95 p-3 ring-1 ring-white/10">
+          <div className="mb-2 flex items-center justify-end">
+            <input
+              type="color"
+              value={paintColor}
+              aria-label="Color personalizado"
+              onChange={(event) => chooseColor(event.target.value)}
+              className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Colores">
+            {PAINT_SWATCHES.map((swatch) => (
+              <button
+                key={swatch.id}
+                type="button"
+                aria-label={swatch.label}
+                title={swatch.label}
+                onClick={() => chooseColor(swatch.value)}
+                className="h-9 w-9 rounded-full ring-2 ring-white/15"
+                style={{ background: swatch.value }}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
+
   return typeof document !== "undefined" ? createPortal(shell, document.body) : shell;
+}
+
+function IconButton({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`flex h-11 w-11 items-center justify-center rounded-full ${
+        pressed ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function iconClass(small?: boolean) {
+  return small ? "h-4 w-4" : "h-5 w-5";
+}
+
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M5 7h14M5 12h14M5 17h14" />
+    </svg>
+  );
+}
+
+function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M6 4h9l3 3v13H6z" />
+      <path d="M9 4v5h6" />
+      <path d="M9 20v-6h6v6" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+function HandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11" />
+      <path d="M11 10.5V5.5a1.5 1.5 0 0 1 3 0V11" />
+      <path d="M14 11V7a1.5 1.5 0 0 1 3 0v6.5" />
+      <path d="M8 11v1.2L6.4 10.6a1.4 1.4 0 0 0-2 2L8 18.5A5 5 0 0 0 12.6 21H15a4 4 0 0 0 4-4v-3.5" />
+    </svg>
+  );
+}
+
+function BrushIcon({ small }: { small?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={iconClass(small)} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M14 4l6 6-8.5 8.5a3 3 0 0 1-4.2-4.2z" />
+      <path d="M12.5 5.5l6 6" />
+    </svg>
+  );
+}
+
+function EraseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M4 15l7-7 6 6-4 4H8z" />
+      <path d="M14 20h6" />
+    </svg>
+  );
+}
+
+function FillIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M5 13l7-7 6 6-7 7z" />
+      <path d="M16 16c1.4 1.6 1.4 3.2 0 4.2" />
+    </svg>
+  );
 }

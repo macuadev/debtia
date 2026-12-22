@@ -452,12 +452,22 @@ if (uPetFaceOn > 0.5) {
 }
 if (uPetDetailOn > 0.5) {
   vec4 petDetail = texture2D(uPetDetail, vPetUv);
-  diffuseColor.rgb = mix(diffuseColor.rgb, petDetail.rgb, petDetail.a);
+  float baseLuma = dot(diffuseColor.rgb, petLumaWeights);
+  float shade = clamp(baseLuma / max(uPetLuma, 0.001), 0.38, 1.25);
+  vec3 bodyCoat = petDetail.rgb * shade;
+  // The face stays a cat face. Paint may recolor it, including the eyes, while the marks stay.
+  float faceLock = clamp(vPetFace.z, 0.0, 1.0);
+  float paintLuma = max(dot(petDetail.rgb, petLumaWeights), 0.08);
+  vec3 faceCoat = petDetail.rgb * clamp(baseLuma / paintLuma, 0.16, 1.55);
+  float faceDark = faceLock * smoothstep(0.34, 0.08, baseLuma);
+  faceCoat = mix(faceCoat, diffuseColor.rgb, faceDark * 0.8);
+  vec3 coat = mix(bodyCoat, faceCoat, faceLock);
+  diffuseColor.rgb = mix(diffuseColor.rgb, coat, petDetail.a);
 }
 #include <alphamap_fragment>`,
           );
       };
-      material.customProgramCacheKey = () => `${previousKey}-zones-face-detail-uv`;
+      material.customProgramCacheKey = () => `${previousKey}-zones-face-detail-shade`;
       material.needsUpdate = true;
     },
 
