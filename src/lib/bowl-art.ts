@@ -1,4 +1,4 @@
-import type { BowlLook } from "@/lib/pet";
+import type { BowlLook, BowlPresetPattern } from "@/lib/pet";
 
 // The canvas wraps once around the bowl wall. This ratio keeps its pixels roughly
 // square on the 3D surface, so stamps and letters are not stretched.
@@ -192,4 +192,46 @@ export function loadBowlDrawing(dataUrl: string) {
     image.onerror = () => resolve(null);
     image.src = dataUrl;
   });
+}
+
+/** Paint a ready-made decoration onto an ink canvas (no name). */
+export function paintBowlPresetPattern(ctx: CanvasRenderingContext2D, pattern: BowlPresetPattern) {
+  ctx.clearRect(0, 0, BOWL_ART_WIDTH, BOWL_ART_HEIGHT);
+  if (pattern === "none") return;
+  const midY = BOWL_ART_HEIGHT * 0.55;
+  if (pattern === "hearts") {
+    for (let i = 0; i < 8; i += 1) {
+      const x = (BOWL_ART_WIDTH / 8) * (i + 0.5);
+      stampHeart(ctx, x, midY + (i % 2 === 0 ? -18 : 12), BOWL_STAMP_SIZE * 0.85, i % 2 ? "#c4455a" : "#8d4450");
+    }
+    return;
+  }
+  if (pattern === "paws") {
+    for (let i = 0; i < 6; i += 1) {
+      stampEmoji(ctx, (BOWL_ART_WIDTH / 6) * (i + 0.5), midY, BOWL_STAMP_SIZE, "🐾");
+    }
+    return;
+  }
+  if (pattern === "stars") {
+    for (let i = 0; i < 10; i += 1) {
+      stampEmoji(ctx, (BOWL_ART_WIDTH / 10) * (i + 0.5), midY + ((i % 3) - 1) * 16, BOWL_STAMP_SIZE * 0.8, "⭐");
+    }
+    return;
+  }
+  // party
+  const party = ["✨", "❤️", "⭐", "🐾", "✨", "❤️"] as const;
+  party.forEach((emoji, i) => {
+    stampEmoji(ctx, (BOWL_ART_WIDTH / party.length) * (i + 0.5), midY, BOWL_STAMP_SIZE, emoji);
+  });
+}
+
+export function makeBowlPresetDrawing(pattern: BowlPresetPattern) {
+  if (pattern === "none") return "";
+  const canvas = document.createElement("canvas");
+  canvas.width = BOWL_ART_WIDTH;
+  canvas.height = BOWL_ART_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  paintBowlPresetPattern(ctx, pattern);
+  return canvas.toDataURL("image/png");
 }
