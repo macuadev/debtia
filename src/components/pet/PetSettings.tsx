@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BowlStudio } from "@/components/pet/BowlStudio";
 import { PetMascot } from "@/components/pet/PetMascot";
+import { PetPhotoImport } from "@/components/pet/PetPhotoImport";
 import { PetZonePainter } from "@/components/pet/PetZonePainter";
 import {
   BOWL_NAME_MAX,
@@ -203,6 +204,8 @@ export function PetSettings() {
       </div>
 
       <PetNameForm key={kind} kind={kind} petName={petName} />
+
+      <PetPhotoImport kind={kind} />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col items-center gap-2">

@@ -37,6 +37,8 @@ export type PetZoneUniforms = {
   uPetOn: { value: THREE.Vector3 };
   uPetDrawing: { value: THREE.Texture };
   uPetDrawingOn: { value: number };
+  uPetFace: { value: THREE.Texture };
+  uPetFaceOn: { value: number };
 };
 
 function emptyWeights(count: number): Weights {
@@ -186,12 +188,13 @@ function boundsData(geometry: THREE.BufferGeometry): { weights: Weights; frame: 
 }
 
 /**
- * Stores per vertex `petZone` (ears, paws, back) and `petBack` (drawing u, v, strength).
- * Both are read before skinning, so they follow the animation.
+ * Stores per vertex `petZone` (ears, paws, back), `petBack` (drawing u, v, strength),
+ * and `petFace` (portrait u, v, strength on the front of the head).
+ * All are read before skinning, so they follow the animation.
  */
 function bakeZones(mesh: THREE.Mesh) {
   const geometry = mesh.geometry;
-  if (geometry.getAttribute("petZone")) return;
+  if (geometry.getAttribute("petZone") && geometry.getAttribute("petFace")) return;
   const skinned = mesh as THREE.SkinnedMesh;
   const { weights, frame } = (skinned.isSkinnedMesh ? skinData(skinned) : null) ?? boundsData(geometry);
   const position = geometry.getAttribute("position");
@@ -201,18 +204,28 @@ function bakeZones(mesh: THREE.Mesh) {
   const vertex = new THREE.Vector3();
   const heights: number[] = [];
   const sides: number[] = [];
+  const headPoints: THREE.Vector3[] = [];
   for (let i = 0; i < position.count; i++) {
     vertex.fromBufferAttribute(position, i);
     const u = (vertex.dot(frame.forward) - frame.rear) / length;
+    if (weights.head[i] > 0.45) headPoints.push(vertex.clone());
     if (weights.torso[i] < 0.5 || u < 0.15 || u > 0.85) continue;
     heights.push(vertex.dot(frame.up));
     sides.push(vertex.dot(right));
   }
   const centerUp = (percentile(heights, 0.02) + percentile(heights, 0.98)) / 2;
   const centerSide = percentile(sides, 0.5);
+  const headCenter = average(headPoints.length ? headPoints : [new THREE.Vector3()]);
+  const headSpans: number[] = [];
+  for (const point of headPoints) {
+    const local = point.clone().sub(headCenter);
+    headSpans.push(Math.hypot(local.dot(right), local.dot(frame.up)));
+  }
+  const faceRadius = Math.max(percentile(headSpans, 0.86), 1e-4);
 
   const zone = new Float32Array(position.count * 3);
   const back = new Float32Array(position.count * 3);
+  const face = new Float32Array(position.count * 3);
   const { smoothstep, clamp } = THREE.MathUtils;
   for (let i = 0; i < position.count; i++) {
     vertex.fromBufferAttribute(position, i);
@@ -227,9 +240,21 @@ function bakeZones(mesh: THREE.Mesh) {
     back[i * 3] = u;
     back[i * 3 + 1] = 0.5 + angle / (2 * DRAW_ANGLE);
     back[i * 3 + 2] = body * (1 - smoothstep(Math.abs(angle), DRAW_ANGLE - 0.15, DRAW_ANGLE));
+
+    const local = vertex.clone().sub(headCenter);
+    const side = local.dot(right) / faceRadius;
+    const lift = local.dot(frame.up) / faceRadius;
+    const ahead = local.dot(frame.forward) / faceRadius;
+    const onFace = clamp(weights.head[i] * (1 - weights.ears[i]), 0, 1);
+    const front = smoothstep(ahead, -0.05, 0.12);
+    const disk = 1 - smoothstep(Math.hypot(side, lift), 0.78, 1.05);
+    face[i * 3] = clamp(0.5 + side * 0.52, 0, 1);
+    face[i * 3 + 1] = clamp(0.52 - lift * 0.52, 0, 1);
+    face[i * 3 + 2] = onFace * front * disk;
   }
   geometry.setAttribute("petZone", new THREE.BufferAttribute(zone, 3));
   geometry.setAttribute("petBack", new THREE.BufferAttribute(back, 3));
+  geometry.setAttribute("petFace", new THREE.BufferAttribute(face, 3));
 }
 
 /** Average linear luminance of the fur texture, so a zone color keeps the fur shading without turning muddy. */
@@ -275,33 +300,49 @@ export function createPetZones() {
     uPetOn: { value: new THREE.Vector3() },
     uPetDrawing: { value: blank },
     uPetDrawingOn: { value: 0 },
+    uPetFace: { value: blank },
+    uPetFaceOn: { value: 0 },
   };
   let applied = "";
-  let wanted = "";
+  let wantedDrawing = "";
+  let wantedFace = "";
 
-  const dropDrawing = () => {
-    if (uniforms.uPetDrawing.value !== blank) uniforms.uPetDrawing.value.dispose();
-    uniforms.uPetDrawing.value = blank;
-    uniforms.uPetDrawingOn.value = 0;
+  const dropSlot = (slot: "drawing" | "face") => {
+    if (slot === "drawing") {
+      if (uniforms.uPetDrawing.value !== blank) uniforms.uPetDrawing.value.dispose();
+      uniforms.uPetDrawing.value = blank;
+      uniforms.uPetDrawingOn.value = 0;
+      return;
+    }
+    if (uniforms.uPetFace.value !== blank) uniforms.uPetFace.value.dispose();
+    uniforms.uPetFace.value = blank;
+    uniforms.uPetFaceOn.value = 0;
   };
 
-  const loadDrawing = (dataUrl: string) => {
-    if (dataUrl === wanted) return;
-    wanted = dataUrl;
+  const loadSlot = (slot: "drawing" | "face", dataUrl: string) => {
+    const current = slot === "drawing" ? wantedDrawing : wantedFace;
+    if (dataUrl === current) return;
+    if (slot === "drawing") wantedDrawing = dataUrl;
+    else wantedFace = dataUrl;
     if (!dataUrl) {
-      dropDrawing();
+      dropSlot(slot);
       return;
     }
     const image = new Image();
     image.onload = () => {
-      if (wanted !== dataUrl) return;
-      dropDrawing();
+      if ((slot === "drawing" ? wantedDrawing : wantedFace) !== dataUrl) return;
+      dropSlot(slot);
       const texture = new THREE.Texture(image);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.flipY = false;
       texture.needsUpdate = true;
-      uniforms.uPetDrawing.value = texture;
-      uniforms.uPetDrawingOn.value = 1;
+      if (slot === "drawing") {
+        uniforms.uPetDrawing.value = texture;
+        uniforms.uPetDrawingOn.value = 1;
+      } else {
+        uniforms.uPetFace.value = texture;
+        uniforms.uPetFaceOn.value = 1;
+      }
     };
     image.src = dataUrl;
   };
@@ -310,7 +351,9 @@ export function createPetZones() {
     update(look: PetLook, dead: boolean) {
       const zones = dead ? {} : (look.zones ?? {});
       const drawing = dead ? "" : (look.drawing ?? "");
-      loadDrawing(drawing);
+      const face = dead ? "" : (look.face ?? "");
+      loadSlot("drawing", drawing);
+      loadSlot("face", face);
       const key = `${zones.back ?? ""}|${zones.ears ?? ""}|${zones.paws ?? ""}`;
       if (key === applied) return;
       applied = key;
@@ -332,22 +375,28 @@ export function createPetZones() {
         shader.vertexShader = shader.vertexShader
           .replace(
             "#include <common>",
-            "#include <common>\nattribute vec3 petZone;\nattribute vec3 petBack;\nvarying vec3 vPetZone;\nvarying vec3 vPetBack;",
+            "#include <common>\nattribute vec3 petZone;\nattribute vec3 petBack;\nattribute vec3 petFace;\nvarying vec3 vPetZone;\nvarying vec3 vPetBack;\nvarying vec3 vPetFace;",
           )
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPetZone = petZone;\nvPetBack = petBack;");
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\nvPetZone = petZone;\nvPetBack = petBack;\nvPetFace = petFace;",
+          );
         shader.fragmentShader = shader.fragmentShader
           .replace(
             "#include <common>",
             `#include <common>
 varying vec3 vPetZone;
 varying vec3 vPetBack;
+varying vec3 vPetFace;
 uniform vec3 uPetBack;
 uniform vec3 uPetEars;
 uniform vec3 uPetPaws;
 uniform vec3 uPetOn;
 uniform float uPetLuma;
 uniform sampler2D uPetDrawing;
-uniform float uPetDrawingOn;`,
+uniform float uPetDrawingOn;
+uniform sampler2D uPetFace;
+uniform float uPetFaceOn;`,
           )
           // Measured before the fur pattern so zone colors are not blotched by it.
           .replace(
@@ -365,16 +414,22 @@ if (uPetDrawingOn > 0.5) {
   vec4 petInk = texture2D(uPetDrawing, vPetBack.xy);
   diffuseColor.rgb = mix(diffuseColor.rgb, petInk.rgb * mix(1.0, petShade, 0.3), petInk.a * vPetBack.z);
 }
+if (uPetFaceOn > 0.5) {
+  vec4 petPortrait = texture2D(uPetFace, vPetFace.xy);
+  diffuseColor.rgb = mix(diffuseColor.rgb, petPortrait.rgb, petPortrait.a * vPetFace.z);
+}
 #include <alphamap_fragment>`,
           );
       };
-      material.customProgramCacheKey = () => `${previousKey}-zones`;
+      material.customProgramCacheKey = () => `${previousKey}-zones-face`;
       material.needsUpdate = true;
     },
 
     dispose() {
-      wanted = "";
-      dropDrawing();
+      wantedDrawing = "";
+      wantedFace = "";
+      dropSlot("drawing");
+      dropSlot("face");
       blank.dispose();
     },
   };
