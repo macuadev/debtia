@@ -135,12 +135,22 @@ export type PetLook = {
 
 export type PetLooks = Record<PetKind, PetLook>;
 
+export const BOWL_MODELS = [
+  { id: "clasico", label: "Clásico", hint: "El platito de siempre." },
+  { id: "alto", label: "Alto", hint: "Paredes más altas, ideal para dibujar." },
+  { id: "ancho", label: "Ancho", hint: "Más abierto y bajito." },
+  { id: "plato", label: "Plato", hint: "Forma baja, tipo plato llano." },
+] as const;
+
+export type BowlModel = (typeof BOWL_MODELS)[number]["id"];
+
 export type BowlLook = {
   color: string;
   letterColor: string;
   name: string;
   drawing: string;
   scale: number;
+  model: BowlModel;
 };
 
 export const DEFAULT_BOWL_LOOK: BowlLook = {
@@ -149,7 +159,55 @@ export const DEFAULT_BOWL_LOOK: BowlLook = {
   name: "",
   drawing: "",
   scale: 1,
+  model: "clasico",
 };
+
+/** Ready-made looks; the drawing is generated when the preset is applied. */
+export const BOWL_PRESETS = [
+  {
+    id: "corazones",
+    label: "Corazones",
+    color: "#e7b7c4",
+    letterColor: "#8d4450",
+    model: "clasico" as BowlModel,
+    pattern: "hearts" as const,
+  },
+  {
+    id: "huellas",
+    label: "Huellas",
+    color: "#f3eee6",
+    letterColor: "#6a3d28",
+    model: "ancho" as BowlModel,
+    pattern: "paws" as const,
+  },
+  {
+    id: "estrellas",
+    label: "Estrellas",
+    color: "#3d4654",
+    letterColor: "#f7f4ef",
+    model: "alto" as BowlModel,
+    pattern: "stars" as const,
+  },
+  {
+    id: "fiesta",
+    label: "Fiesta",
+    color: "#b7d7c5",
+    letterColor: "#3d4654",
+    model: "plato" as BowlModel,
+    pattern: "party" as const,
+  },
+  {
+    id: "limpio",
+    label: "Limpio",
+    color: "#f7f4ef",
+    letterColor: "#6a3d28",
+    model: "clasico" as BowlModel,
+    pattern: "none" as const,
+  },
+] as const;
+
+export type BowlPresetId = (typeof BOWL_PRESETS)[number]["id"];
+export type BowlPresetPattern = (typeof BOWL_PRESETS)[number]["pattern"];
 
 export const BOWL_SWATCHES = [
   { id: "crema", label: "Crema", value: "#f3eee6" },
@@ -161,6 +219,10 @@ export const BOWL_SWATCHES = [
   { id: "noche", label: "Noche", value: "#3d4654" },
   { id: "bordo", label: "Bordó", value: "#8d4450" },
 ] as const;
+
+export function isBowlModel(value: string | null | undefined): value is BowlModel {
+  return BOWL_MODELS.some((model) => model.id === value);
+}
 
 export const FUR_SWATCHES = [
   { id: "naranja", label: "Naranja", value: "#e39a55" },
@@ -438,6 +500,7 @@ export function readBowlLook(): BowlLook {
       name: normalizeBowlName(parsed.name),
       drawing: normalizeBowlDrawing(parsed.drawing),
       scale: clampBowlScale(parsed.scale),
+      model: isBowlModel(parsed.model) ? parsed.model : DEFAULT_BOWL_LOOK.model,
     };
   } catch {
     return { ...DEFAULT_BOWL_LOOK };
@@ -466,6 +529,7 @@ export function saveBowlLook(patch: Partial<BowlLook>) {
           ? ""
           : normalizeBowlDrawing(patch.drawing) || current.drawing,
     scale: clampBowlScale(patch.scale ?? current.scale),
+    model: isBowlModel(patch.model) ? patch.model : current.model,
   };
   window.localStorage.setItem(PET_BOWL_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent<BowlLook>(PET_BOWL_EVENT, { detail: next }));

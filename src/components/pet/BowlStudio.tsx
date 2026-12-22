@@ -10,21 +10,31 @@ import {
   BOWL_EMOJIS,
   BOWL_STAMP_SIZE,
   loadBowlDrawing,
+  makeBowlPresetDrawing,
   paintBowlArt,
   stampEmoji,
   stampHeart,
   stampLetter,
   strokeBowlLine,
 } from "@/lib/bowl-art";
-import { BOWL_DRAWING_MAX, BOWL_SCALE_MAX, BOWL_SCALE_MIN, type BowlLook } from "@/lib/pet";
+import {
+  BOWL_DRAWING_MAX,
+  BOWL_MODELS,
+  BOWL_PRESETS,
+  BOWL_SCALE_MAX,
+  BOWL_SCALE_MIN,
+  type BowlLook,
+  type BowlModel,
+  type BowlPresetId,
+} from "@/lib/pet";
 
 const TOOLS = [
-  { id: "rotate", label: "Girar", hint: "Arrastrá para girar el platito." },
-  { id: "draw", label: "Lápiz", hint: "Dibujá sobre el platito. Arrastrá por fuera para girarlo." },
-  { id: "heart", label: "Corazón", hint: "Tocá el platito para pegar un corazón." },
-  { id: "letter", label: "Letra", hint: "Elegí una letra y tocá el platito para estamparla." },
-  { id: "emoji", label: "Emoji", hint: "Elegí un emoji y tocá el platito para pegarlo." },
-  { id: "erase", label: "Goma", hint: "Pasá la goma sobre lo que quieras borrar." },
+  { id: "rotate", label: "Girar", icon: "⟳", hint: "Arrastrá para girar el platito." },
+  { id: "draw", label: "Pincel", icon: "🖌", hint: "Elegí un color y dibujá sobre el platito." },
+  { id: "heart", label: "Corazón", icon: "♥", hint: "Elegí un color y tocá el platito." },
+  { id: "letter", label: "Letra", icon: "A", hint: "Elegí letra y color, después tocá el platito." },
+  { id: "emoji", label: "Emoji", icon: "★", hint: "Elegí un emoji y tocá el platito." },
+  { id: "erase", label: "Goma", icon: "⌫", hint: "Pasá la goma sobre lo que quieras borrar." },
 ] as const;
 
 type Tool = (typeof TOOLS)[number]["id"];
@@ -102,7 +112,6 @@ function artPoint(view: View, event: React.PointerEvent<HTMLCanvasElement>): Poi
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, view.camera);
-  // Prefer the art wall even when kibble or the rim is closer along the ray.
   const mesh = artMesh(view);
   if (!mesh) return null;
   view.bowl.updateMatrixWorld(true);
@@ -118,17 +127,37 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
   const viewRef = useRef<View | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const lookRef = useRef(look);
-  // The saved drawing already on the ink layer, so our own saves are not reloaded over newer strokes.
   const inkSourceRef = useRef<string | null>(null);
   const [tool, setTool] = useState<Tool>("rotate");
   const [paintColor, setPaintColor] = useState("#c4455a");
   const [letter, setLetter] = useState("A");
   const [emoji, setEmoji] = useState<string>(BOWL_EMOJIS[0]);
   const [tooBig, setTooBig] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [screenTurned, setScreenTurned] = useState(false);
 
   useEffect(() => {
     lookRef.current = look;
   });
+
+  useEffect(() => {
+    if (!fullscreen) {
+      setScreenTurned(false);
+      const orientation = window.screen?.orientation as ScreenOrientation & { unlock?: () => void };
+      orientation?.unlock?.();
+      return;
+    }
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fullscreen]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -199,7 +228,7 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     view.bowl.scale.setScalar(lookRef.current.scale);
     view.scene.add(view.bowl);
     repaint(view, lookRef.current);
-  }, [look.color]);
+  }, [look.color, look.model]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -219,7 +248,6 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
       const ctx = view.ink.getContext("2d");
       if (cancelled || !ctx) return;
       ctx.clearRect(0, 0, view.ink.width, view.ink.height);
-      // Drawings saved from the old, narrower strip stretch to wrap the bowl as they did before.
       if (image) ctx.drawImage(image, 0, 0, view.ink.width, view.ink.height);
       inkSourceRef.current = drawing;
       repaint(view, lookRef.current);
@@ -235,6 +263,18 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     view.bowl.scale.setScalar(look.scale);
     render(view);
   }, [look.scale]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const canvas = canvasRef.current;
+    if (!view || !canvas) return;
+    const width = canvas.clientWidth || 320;
+    const height = canvas.clientHeight || 240;
+    view.renderer.setSize(width, height, false);
+    view.camera.aspect = width / Math.max(1, height);
+    view.camera.updateProjectionMatrix();
+    render(view);
+  }, [fullscreen, screenTurned]);
 
   const rotate = (delta: number) => {
     const view = viewRef.current;
@@ -271,6 +311,20 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     inkSourceRef.current = "";
     setTooBig(false);
     onChange({ drawing: "" });
+  };
+
+  const applyPreset = (presetId: BowlPresetId) => {
+    const preset = BOWL_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    const drawing = makeBowlPresetDrawing(preset.pattern);
+    inkSourceRef.current = drawing;
+    setTooBig(false);
+    onChange({
+      color: preset.color,
+      letterColor: preset.letterColor,
+      model: preset.model,
+      drawing,
+    });
   };
 
   const brushTo = (view: View, from: Point, to: Point) => {
@@ -334,7 +388,6 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
       return;
     }
     const point = artPoint(view, event);
-    // Leaving the wall lifts the pen, so coming back does not draw a line across.
     if (point) brushTo(view, gesture.last ?? point, point);
     gesture.last = point;
   };
@@ -348,51 +401,69 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
 
   const usesColor = tool === "draw" || tool === "heart" || tool === "letter";
 
-  return (
-    <div className="space-y-3">
-      <div className="mx-auto w-full max-w-lg">
-        <canvas
-          ref={canvasRef}
-          className="aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-black/20 ring-1 ring-white/10"
-          role="img"
-          aria-label={look.name ? `Platito 3D de ${look.name}` : "Platito 3D"}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endGesture}
-          onPointerCancel={endGesture}
-        />
-        <div className="mt-2 flex justify-center gap-2" role="group" aria-label="Girar el platito">
-          <Chip onClick={() => rotate(-Math.PI / 4)} label="Girar a la izquierda">
-            ◀
+  const turnScreen = () => {
+    setScreenTurned((value) => {
+      const next = !value;
+      // Flip the bowl so the back becomes front when the user “turns” the screen.
+      rotate(Math.PI);
+      const orientation = window.screen?.orientation as ScreenOrientation & {
+        lock?: (type: string) => Promise<void>;
+        unlock?: () => void;
+      };
+      if (next) void orientation?.lock?.("landscape").catch(() => undefined);
+      else orientation?.unlock?.();
+      return next;
+    });
+  };
+
+  const canvasBlock = (
+    <div className={fullscreen ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-lg"}>
+      <canvas
+        ref={canvasRef}
+        className={
+          fullscreen
+            ? "min-h-0 w-full flex-1 cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
+            : "aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-black/20 ring-1 ring-white/10"
+        }
+        role="img"
+        aria-label={look.name ? `Platito 3D de ${look.name}` : "Platito 3D"}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endGesture}
+        onPointerCancel={endGesture}
+      />
+      <div className="mt-2 flex flex-wrap justify-center gap-2" role="group" aria-label="Girar el platito">
+        <Chip onClick={() => rotate(-Math.PI / 4)} label="Girar a la izquierda">
+          ◀
+        </Chip>
+        <Chip onClick={faceFront}>Frente</Chip>
+        <Chip onClick={() => rotate(Math.PI / 4)} label="Girar a la derecha">
+          ▶
+        </Chip>
+        {fullscreen ? (
+          <Chip selected={screenTurned} onClick={turnScreen} label="Girar la pantalla">
+            Girar pantalla
           </Chip>
-          <Chip onClick={faceFront}>Frente</Chip>
-          <Chip onClick={() => rotate(Math.PI / 4)} label="Girar a la derecha">
-            ▶
-          </Chip>
-        </div>
+        ) : null}
       </div>
+    </div>
+  );
 
-      <label className="block text-sm text-[var(--muted)]">
-        Tamaño del platito
-        <span className="mt-2 flex items-center gap-3">
-          <input
-            type="range"
-            min={BOWL_SCALE_MIN}
-            max={BOWL_SCALE_MAX}
-            step={0.05}
-            value={look.scale}
-            aria-label="Tamaño del platito"
-            onChange={(event) => onChange({ scale: Number(event.target.value) })}
-            className="w-full accent-[var(--accent)]"
-          />
-          <span className="w-12 text-right text-[var(--ink)]">{Math.round(look.scale * 100)}%</span>
-        </span>
-      </label>
-
+  const toolsBlock = (
+    <>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Herramientas del platito">
         {TOOLS.map((option) => (
-          <Chip key={option.id} selected={tool === option.id} onClick={() => setTool(option.id)}>
-            {option.label}
+          <Chip
+            key={option.id}
+            selected={tool === option.id}
+            label={option.label}
+            onClick={() => setTool(option.id)}
+            icon
+          >
+            <span aria-hidden className="text-base leading-none">
+              {option.icon}
+            </span>
+            <span className="ml-1">{option.label}</span>
           </Chip>
         ))}
         <Chip onClick={clearDrawing}>Borrar dibujo</Chip>
@@ -402,6 +473,41 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
         <p className="text-sm text-[var(--warn)]" role="alert">
           El dibujo quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.
         </p>
+      ) : null}
+
+      {usesColor ? (
+        <div className="rounded-xl bg-black/20 p-3 ring-1 ring-white/10">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm text-[var(--ink)]">1. Herramienta lista · 2. Elegí el color</p>
+            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              Personalizado
+              <input
+                type="color"
+                value={paintColor}
+                aria-label="Color del dibujo personalizado"
+                onChange={(event) => setPaintColor(event.target.value)}
+                className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Color del dibujo">
+            {PAINT_SWATCHES.map((swatch) => {
+              const selected = swatch.value.toLowerCase() === paintColor.toLowerCase();
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={swatch.label}
+                  title={swatch.label}
+                  onClick={() => setPaintColor(swatch.value)}
+                  className={`h-9 w-9 rounded-full ring-2 ${selected ? "ring-[var(--ok)]" : "ring-white/15"}`}
+                  style={{ background: swatch.value }}
+                />
+              );
+            })}
+          </div>
+        </div>
       ) : null}
 
       {tool === "letter" ? (
@@ -453,41 +559,103 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
           ))}
         </div>
       ) : null}
+    </>
+  );
 
-      {usesColor ? (
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="text-sm text-[var(--muted)]">Color del dibujo</p>
-            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-              Personalizado
-              <input
-                type="color"
-                value={paintColor}
-                aria-label="Color del dibujo personalizado"
-                onChange={(event) => setPaintColor(event.target.value)}
-                className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
-              />
-            </label>
+  const modelsBlock = (
+    <div className="space-y-2">
+      <p className="text-sm text-[var(--muted)]">Modelo del platito</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Modelo del platito">
+        {BOWL_MODELS.map((model) => (
+          <Chip
+            key={model.id}
+            selected={look.model === model.id}
+            label={model.hint}
+            onClick={() => onChange({ model: model.id as BowlModel })}
+          >
+            {model.label}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+
+  const presetsBlock = (
+    <div className="space-y-2">
+      <p className="text-sm text-[var(--muted)]">Diseños predeterminados</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Diseños predeterminados">
+        {BOWL_PRESETS.map((preset) => (
+          <Chip key={preset.id} onClick={() => applyPreset(preset.id)} label={`Aplicar diseño ${preset.label}`}>
+            {preset.label}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+
+  const scaleBlock = (
+    <label className="block text-sm text-[var(--muted)]">
+      Tamaño del platito
+      <span className="mt-2 flex items-center gap-3">
+        <input
+          type="range"
+          min={BOWL_SCALE_MIN}
+          max={BOWL_SCALE_MAX}
+          step={0.05}
+          value={look.scale}
+          aria-label="Tamaño del platito"
+          onChange={(event) => onChange({ scale: Number(event.target.value) })}
+          className="w-full accent-[var(--accent)]"
+        />
+        <span className="w-12 text-right text-[var(--ink)]">{Math.round(look.scale * 100)}%</span>
+      </span>
+    </label>
+  );
+
+  const editor = (
+    <div
+      className={
+        fullscreen
+          ? `flex h-full min-h-0 gap-3 p-3 sm:p-5 ${screenTurned ? "flex-row" : "flex-col"}`
+          : "space-y-3"
+      }
+    >
+      {fullscreen ? (
+        <div className={`flex items-center justify-between gap-3 ${screenTurned ? "w-56 shrink-0 flex-col items-stretch" : ""}`}>
+          <div>
+            <p className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]">Editar platito</p>
+            <p className="text-xs text-[var(--muted)]">Elegí el pincel, después el color. Arrastrá para girar.</p>
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Color del dibujo">
-            {PAINT_SWATCHES.map((swatch) => {
-              const selected = swatch.value.toLowerCase() === paintColor.toLowerCase();
-              return (
-                <button
-                  key={swatch.id}
-                  type="button"
-                  aria-pressed={selected}
-                  aria-label={swatch.label}
-                  title={swatch.label}
-                  onClick={() => setPaintColor(swatch.value)}
-                  className={`h-8 w-8 rounded-full ring-2 ${selected ? "ring-[var(--ok)]" : "ring-white/15"}`}
-                  style={{ background: swatch.value }}
-                />
-              );
-            })}
+          <div className="flex flex-wrap gap-2">
+            <Chip selected={screenTurned} onClick={turnScreen} label="Girar la pantalla">
+              Girar pantalla
+            </Chip>
+            <Chip onClick={() => setFullscreen(false)}>Cerrar</Chip>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex justify-end">
+          <Chip onClick={() => setFullscreen(true)} label="Abrir editor a pantalla completa">
+            Pantalla completa
+          </Chip>
+        </div>
+      )}
+
+      <div className={fullscreen ? "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" : "contents"}>
+        {canvasBlock}
+        {scaleBlock}
+        {modelsBlock}
+        {presetsBlock}
+        {toolsBlock}
+      </div>
+    </div>
+  );
+
+  if (!fullscreen) return editor;
+
+  return (
+    <div className="fixed inset-0 z-[80] bg-[var(--bg)]/95 backdrop-blur-sm" role="dialog" aria-modal aria-label="Editor del platito a pantalla completa">
+      {editor}
     </div>
   );
 }
@@ -497,11 +665,13 @@ function Chip({
   label,
   onClick,
   children,
+  icon,
 }: {
   selected?: boolean;
   label?: string;
   onClick: () => void;
   children: React.ReactNode;
+  icon?: boolean;
 }) {
   return (
     <button
@@ -509,9 +679,9 @@ function Chip({
       aria-pressed={selected}
       aria-label={label}
       onClick={onClick}
-      className={`rounded-full px-3 py-1.5 text-sm ${
-        selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
-      }`}
+      className={`inline-flex items-center justify-center rounded-full px-3 py-1.5 text-sm ${
+        icon ? "min-h-10 min-w-10" : ""
+      } ${selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"}`}
     >
       {children}
     </button>
