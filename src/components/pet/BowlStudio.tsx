@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
 import {
@@ -159,7 +160,8 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     };
   }, [fullscreen]);
 
-  useEffect(() => {
+  // Re-bind WebGL when fullscreen portals the canvas to document.body (new DOM node).
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let renderer: THREE.WebGLRenderer;
@@ -192,30 +194,36 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     const observer = new ResizeObserver(() => {
       const width = canvas.clientWidth || 320;
       const height = canvas.clientHeight || 240;
+      if (width < 2 || height < 2) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
       render(view);
     });
     observer.observe(canvas);
-    const rebuildBowl = () => {
-      if (view.bowl) {
-        view.scene.remove(view.bowl);
-        disposeBowlObject(view.bowl);
-      }
-      view.bowl = makePetBowl(true, lookRef.current, undefined, view.art);
-      view.bowl.scale.setScalar(lookRef.current.scale);
-      view.scene.add(view.bowl);
-      repaint(view, lookRef.current);
-    };
-    rebuildBowl();
+    view.bowl = makePetBowl(true, lookRef.current, undefined, view.art);
+    view.bowl.scale.setScalar(lookRef.current.scale);
+    view.scene.add(view.bowl);
+    repaint(view, lookRef.current);
+    const drawing = lookRef.current.drawing;
+    if (drawing) {
+      void loadBowlDrawing(drawing).then((image) => {
+        if (viewRef.current !== view) return;
+        const ctx = view.ink.getContext("2d");
+        if (!ctx) return;
+        ctx.clearRect(0, 0, view.ink.width, view.ink.height);
+        if (image) ctx.drawImage(image, 0, 0, view.ink.width, view.ink.height);
+        inkSourceRef.current = drawing;
+        repaint(view, lookRef.current);
+      });
+    }
     return () => {
-      viewRef.current = null;
+      if (viewRef.current === view) viewRef.current = null;
       observer.disconnect();
       disposeBowlObject(scene);
       renderer.dispose();
     };
-  }, []);
+  }, [fullscreen]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -657,13 +665,9 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     </div>
   );
 
-  // Keep one stable wrapper so the WebGL <canvas> is not remounted when entering
-  // fullscreen (a remount leaves the renderer bound to a disposed DOM node).
-  return (
+  const shell = (
     <div
-      className={
-        fullscreen ? "fixed inset-0 z-[80] bg-[var(--bg)]" : "relative"
-      }
+      className={fullscreen ? "fixed inset-0 z-[80] flex flex-col bg-[var(--background)]" : "relative"}
       role={fullscreen ? "dialog" : undefined}
       aria-modal={fullscreen || undefined}
       aria-label={fullscreen ? "Editor del platito a pantalla completa" : undefined}
@@ -671,6 +675,12 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
       {editor}
     </div>
   );
+
+  // Portal escapes parent stacking contexts so the editor covers the whole app.
+  if (fullscreen && typeof document !== "undefined") {
+    return createPortal(shell, document.body);
+  }
+  return shell;
 }
 
 function Chip({
