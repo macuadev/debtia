@@ -67,7 +67,7 @@ export function MonthSelector({
           aria-label="Mes anterior"
           disabled={!canGoPrevious}
           onClick={() => go(previous.year, previous.month)}
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--chip)] text-lg text-[var(--ink)] ring-1 ring-white/10 disabled:opacity-40"
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#3d5248] bg-[#1a2823] text-lg text-[var(--ink)] disabled:opacity-40"
         >
           ‹
         </button>
@@ -75,18 +75,21 @@ export function MonthSelector({
           type="button"
           aria-expanded={open}
           aria-haspopup="dialog"
+          aria-label={`Mes ${monthLabel(year, month)}`}
           onClick={() => setOpen((value) => !value)}
-          className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-xl bg-[var(--panel)] px-4 text-left text-[var(--ink)] ring-1 ring-white/10"
+          className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-lg border border-[#3d5248] bg-[#1a2823] px-3 text-left text-sm text-[var(--ink)]"
         >
-          <span className="truncate font-medium">{monthLabel(year, month)}</span>
-          <span className="text-xs text-[var(--muted)]">{open ? "Cerrar" : "Cambiar"}</span>
+          <span className="truncate">{monthLabel(year, month)}</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 text-[#9bb0a6] transition ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
         <button
           type="button"
           aria-label="Mes siguiente"
           disabled={!canGoNext}
           onClick={() => go(next.year, next.month)}
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--chip)] text-lg text-[var(--ink)] ring-1 ring-white/10 disabled:opacity-40"
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#3d5248] bg-[#1a2823] text-lg text-[var(--ink)] disabled:opacity-40"
         >
           ›
         </button>
@@ -96,7 +99,7 @@ export function MonthSelector({
         <div
           role="dialog"
           aria-label="Elegir mes"
-          className="absolute z-30 mt-2 w-full rounded-2xl bg-[var(--panel)] p-3 shadow-xl ring-1 ring-white/10"
+          className="absolute z-30 mt-2 w-full rounded-lg border border-[#3d5248] bg-[#15201c] p-3 shadow-[0_12px_30px_rgba(0,0,0,0.35)]"
         >
           <div className="mb-3 flex flex-wrap gap-1.5">
             {years.map((item) => (

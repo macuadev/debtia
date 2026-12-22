@@ -10,7 +10,10 @@ import {
   type HistorySpend,
   type ProjectionPlan,
 } from "@/lib/projection";
+import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { StatCard } from "@/components/StatCard";
+import { SurplusCard } from "@/components/SurplusCard";
+import { surplusCardTone, surplusTone } from "@/lib/surplus";
 
 function kindLabel(kind: string) {
   if (kind === "card") return "tarjeta";
@@ -225,7 +228,13 @@ export function ProjectionPlanner({
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <SurplusCard
+        salary={projection.incomeTotal}
+        surplus={projection.leftover}
+        detail="Ingresos del mes siguiente menos lo que hay que destinar a deudas y suscripciones."
+      />
+
+      <section className="grid gap-3 sm:grid-cols-3">
         <StatCard
           label="A destinar el próximo mes"
           value={formatGs(projection.toAllocate)}
@@ -242,12 +251,6 @@ export function ProjectionPlanner({
           value={formatGs(projection.debtsTotal)}
           hint="Saldo que sigue vivo al empezar el mes"
           tone="warn"
-        />
-        <StatCard
-          label="Queda después de pagar"
-          value={formatGs(projection.leftover)}
-          hint="Ingresos menos lo que hay que destinar"
-          tone={projection.leftover >= 0 ? "ok" : "warn"}
         />
       </section>
 
@@ -374,20 +377,20 @@ export function ProjectionPlanner({
                   Total del período: {formatGs(projection.outlook.horizonTotal)}.
                 </p>
               </div>
-              <label className="text-sm text-[var(--muted)]">
-                Meses
-                <select
-                  className="mt-1 block rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+              <div className="w-full sm:w-48">
+                <ChoiceSelect
+                  label="Meses"
                   value={horizon}
-                  onChange={(e) => setHorizon(Number(e.target.value))}
-                >
-                  <option value={3}>3 meses</option>
-                  <option value={4}>4 meses</option>
-                  <option value={5}>5 meses</option>
-                  <option value={6}>6 meses</option>
-                  <option value={12}>Anual</option>
-                </select>
-              </label>
+                  options={[
+                    { value: 3, label: "3 meses" },
+                    { value: 4, label: "4 meses" },
+                    { value: 5, label: "5 meses" },
+                    { value: 6, label: "6 meses" },
+                    { value: 12, label: "Anual" },
+                  ]}
+                  onChange={setHorizon}
+                />
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -442,7 +445,7 @@ export function ProjectionPlanner({
               <h2 className="font-[family-name:var(--font-display)] text-xl">Si pagás todo a tiempo</h2>
               <p className="mt-1 text-sm text-[var(--muted)]">
                 Sobra de cada mes después de pagar las deudas. De ese sobrante podés separar ahorro y
-                un presupuesto de gastos: transporte, combustible, comida, salidas, ropa.
+                un presupuesto de gastos.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -486,7 +489,7 @@ export function ProjectionPlanner({
                       <td className="px-2 py-2">{monthLabel(row.year, row.month)}</td>
                       <td className="px-2 py-2">{formatGs(row.income)}</td>
                       <td className="px-2 py-2">{formatGs(row.debts)}</td>
-                      <td className={`px-2 py-2 ${row.leftover >= 0 ? "text-[var(--ok)]" : "text-[var(--warn)]"}`}>
+                      <td className={`px-2 py-2 ${surplusCardTone(surplusTone(row.income, row.leftover)) === "ok" ? "text-[var(--ok)]" : surplusTone(row.income, row.leftover) === "tight" ? "text-[var(--warn)]" : surplusTone(row.income, row.leftover) === "short" ? "text-red-400" : "text-[var(--ink)]"}`}>
                         {formatGs(row.leftover)}
                       </td>
                       <td className="px-2 py-2">{formatGs(row.savings)}</td>
