@@ -42,20 +42,25 @@ export async function middleware(request: NextRequest) {
     );
     const { data } = await supabase.auth.getUser();
     if (!data.user) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      return NextResponse.redirect(url);
+      return redirectToLogin(request);
     }
     return response;
   }
 
   const session = request.cookies.get("mis_deudas_session")?.value;
   if (!session) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    return redirectToLogin(request);
   }
   return NextResponse.next();
+}
+
+function redirectToLogin(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  url.pathname = "/login";
+  url.search = "";
+  if (next && next !== "/") url.searchParams.set("next", next);
+  return NextResponse.redirect(url);
 }
 
 export const config = {

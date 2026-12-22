@@ -32,6 +32,7 @@ Abrí [http://localhost:3000](http://localhost:3000)
 
 - **Dashboard:** deuda en tarjetas, a pagar, ya pagado, gasto del mes, neto vs salario, gráfico e historial
 - **Deudas:** editar cuota, registrar pago parcial/total, agregar deudas
+- **Proyección:** mes siguiente solo si el actual quedó en saldo cero; outlook de 3 o 4 meses; ahorro y gastos sobre el sobrante. Para probar en local: `npm run seed:demo`
 - **Historial:** todos los meses importados del Excel
 - **Ajustes:** preferencias de email/push + activar notificaciones del navegador
 

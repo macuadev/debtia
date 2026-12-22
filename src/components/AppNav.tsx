@@ -8,11 +8,12 @@ import { savePetPrefs } from "@/lib/pet";
 const links = [
   { href: "/", label: "Dashboard", icon: "home" },
   { href: "/deudas", label: "Deudas", icon: "card" },
+  { href: "/proyeccion", label: "Proyección", icon: "plan" },
   { href: "/historial", label: "Historial", icon: "clock" },
   { href: "/ajustes", label: "Ajustes", icon: "gear" },
 ] as const;
 
-function NavIcon({ name }: { name: "home" | "card" | "clock" | "gear" | "eye" | "eye-off" }) {
+function NavIcon({ name }: { name: "home" | "card" | "plan" | "clock" | "gear" | "eye" | "eye-off" }) {
   const common = {
     viewBox: "0 0 24 24",
     className: "h-6 w-6",
@@ -37,6 +38,15 @@ function NavIcon({ name }: { name: "home" | "card" | "clock" | "gear" | "eye" | 
         <rect x="3" y="6" width="18" height="12" rx="2" />
         <path d="M3 10h18" />
         <path d="M7 14h4" />
+      </svg>
+    );
+  }
+  if (name === "plan") {
+    return (
+      <svg {...common}>
+        <path d="M5 19V9" />
+        <path d="M12 19V5" />
+        <path d="M19 19v-7" />
       </svg>
     );
   }
@@ -146,7 +156,7 @@ export function AppNav({ userName }: { userName?: string }) {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-[var(--panel)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
           aria-label="Navegación"
         >
-          <div className="mx-auto grid max-w-6xl grid-cols-[repeat(4,minmax(0,1fr))_auto] items-stretch px-1 py-1 text-sm">
+          <div className="mx-auto grid max-w-6xl grid-cols-[repeat(5,minmax(0,1fr))_auto] items-stretch px-1 py-1 text-sm">
             {links.map((link) => {
               const active = pathname === link.href;
               return (
