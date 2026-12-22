@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
+import { HoldDeleteDialog } from "@/components/HoldDeleteDialog";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
@@ -12,11 +13,13 @@ import { feedDebtPet, feedOrigin } from "@/lib/pet";
 export function DebtsTable({ items }: { items: MonthItem[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<MonthItem | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<MonthItem | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
   async function deleteDebt(item: MonthItem) {
-    if (!window.confirm(`¿Eliminar la deuda "${item.name}"?`)) return;
     setBusy(item.id);
+    setDeleteError("");
     const res = await fetch("/api/month-items", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -24,9 +27,10 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
     });
     setBusy(null);
     if (!res.ok) {
-      window.alert("No se pudo eliminar la deuda");
+      setDeleteError("No se pudo eliminar la deuda");
       return;
     }
+    setPendingDelete(null);
     if (editing?.id === item.id) setEditing(null);
     router.refresh();
   }
@@ -137,7 +141,10 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                       <button
                         type="button"
                         disabled={busy === item.id}
-                        onClick={() => deleteDebt(item)}
+                        onClick={() => {
+                          setDeleteError("");
+                          setPendingDelete(item);
+                        }}
                         className="rounded-lg px-3 py-1.5 text-red-200/80 disabled:opacity-40 hover:bg-red-950/30"
                       >
                         Eliminar
@@ -150,6 +157,20 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
           </tbody>
         </table>
       </div>
+
+      {pendingDelete ? (
+        <HoldDeleteDialog
+          name={pendingDelete.name}
+          busy={busy === pendingDelete.id}
+          error={deleteError}
+          onCancel={() => {
+            if (busy) return;
+            setPendingDelete(null);
+            setDeleteError("");
+          }}
+          onConfirm={() => deleteDebt(pendingDelete)}
+        />
+      ) : null}
 
       {editing ? (
         <EditDebtModal
