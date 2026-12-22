@@ -5,6 +5,7 @@ import { useState } from "react";
 import { formatGs } from "@/lib/money";
 import type { MonthItem } from "@/lib/types";
 import type { ProjectedItem } from "@/lib/projection";
+import { notices } from "@/lib/notify";
 
 export function AdvancePayList({
   year,
@@ -21,23 +22,27 @@ export function AdvancePayList({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   async function pay(debtKey: string, amount: number) {
     setBusy(debtKey);
-    setError("");
-    const res = await fetch("/api/payments/advance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ year, month, debtKey, amount }),
-    });
-    setBusy(null);
-    if (!res.ok) {
-      const data = await res.json();
-      setError(data.error || "No se pudo pagar por adelantado");
-      return;
+    try {
+      const res = await fetch("/api/payments/advance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, month, debtKey, amount }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        notices.error(data.error || "No se pudo pagar por adelantado");
+        return;
+      }
+      notices.success("Pago adelantado registrado");
+      router.refresh();
+    } catch {
+      notices.error("No se pudo pagar por adelantado", "Error de red");
+    } finally {
+      setBusy(null);
     }
-    router.refresh();
   }
 
   const rows = items.length
@@ -60,7 +65,6 @@ export function AdvancePayList({
       <p className="text-sm text-[var(--muted)]">
         Desde este mes podés pagar deudas y suscripciones del mes siguiente antes de que empiece.
       </p>
-      {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
       {rows.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">No hay deudas proyectadas para el mes siguiente.</p>
       ) : (

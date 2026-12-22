@@ -35,6 +35,118 @@ input, button, select, textarea {
   font: inherit;
 }
 
+/* Notificaciones: estructura de Uiverse (kennyotsu), colores de Debtia, centradas. */
+.ui-notice-host {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  pointer-events: none;
+}
+
+.notifications-container {
+  width: min(320px, 100%);
+  height: auto;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  pointer-events: auto;
+}
+
+.ui-notice {
+  padding: 1rem;
+  border-radius: 0.375rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.ui-notice-row {
+  display: flex;
+}
+
+.ui-notice-icon-wrap {
+  flex-shrink: 0;
+}
+
+.ui-notice-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ui-notice-copy {
+  margin-left: 0.75rem;
+  min-width: 0;
+}
+
+.ui-notice-heading {
+  font-weight: 700;
+}
+
+.ui-notice-text {
+  margin-top: 0.5rem;
+}
+
+.ui-notice-actions {
+  display: flex;
+  margin-top: 0.875rem;
+  margin-bottom: -0.375rem;
+  margin-left: -0.5rem;
+}
+
+.ui-notice-dismiss {
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.ui-notice-success {
+  background-color: #14352b;
+}
+.ui-notice-success .ui-notice-icon { color: #5dcc9a; }
+.ui-notice-success .ui-notice-heading { color: #d7f6e6; }
+.ui-notice-success .ui-notice-text { color: #9fd9bf; }
+.ui-notice-success .ui-notice-dismiss {
+  background-color: #1d4a3a;
+  color: #d7f6e6;
+}
+.ui-notice-success .ui-notice-dismiss:hover { background-color: #24604a; }
+
+.ui-notice-error {
+  background-color: #3a1d1d;
+}
+.ui-notice-error .ui-notice-icon { color: #f0a0a0; }
+.ui-notice-error .ui-notice-heading { color: #fde8e8; }
+.ui-notice-error .ui-notice-text { color: #f0c2c2; }
+.ui-notice-error .ui-notice-dismiss {
+  background-color: #542828;
+  color: #fde8e8;
+}
+.ui-notice-error .ui-notice-dismiss:hover { background-color: #6a3232; }
+
+.ui-notice-warning,
+.ui-notice-info {
+  background-color: #3a2c18;
+}
+.ui-notice-warning .ui-notice-icon,
+.ui-notice-info .ui-notice-icon { color: #e0a36b; }
+.ui-notice-warning .ui-notice-heading,
+.ui-notice-info .ui-notice-heading { color: #f6e4cc; }
+.ui-notice-warning .ui-notice-text,
+.ui-notice-info .ui-notice-text { color: #e4c39a; }
+.ui-notice-warning .ui-notice-dismiss,
+.ui-notice-info .ui-notice-dismiss {
+  background-color: #53401f;
+  color: #f6e4cc;
+}
+.ui-notice-warning .ui-notice-dismiss:hover,
+.ui-notice-info .ui-notice-dismiss:hover { background-color: #6a5228; }
+
 .ui-btn {
   display: inline-flex;
   align-items: center;

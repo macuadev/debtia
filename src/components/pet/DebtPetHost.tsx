@@ -4,13 +4,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { navHiddenSnapshot, subscribeNav } from "@/components/AppNav";
 import { FoodIcon } from "@/components/pet/FoodIcon";
+import { notices } from "@/lib/notify";
 import { PET_BOWL_WIDTH, PetBowl } from "@/components/pet/PetBowl";
 import { PetMascot } from "@/components/pet/PetMascot";
 import {
   DEFAULT_PET_KIND,
   PET_APPEARANCE_EVENT,
   PET_BOWL_EVENT,
-  PET_CONGRATS_MS,
   PET_EAT_MS,
   PET_FEED_EVENT,
   PET_KIND_EVENT,
@@ -184,7 +184,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   const [grooming, setGrooming] = useState<"lick" | "scratch" | null>(null);
   const [petting, setPetting] = useState(false);
   const [hearts, setHearts] = useState<{ id: number; dx: number }[]>([]);
-  const [congrats, setCongrats] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [facing, setFacing] = useState<"left" | "right">("right");
   const [food, setFood] = useState<FoodFlight | null>(null);
@@ -211,8 +210,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     !lying &&
     !petting &&
     status.mood !== "dead";
-  const [notice, setNotice] = useState<string | null>(null);
-  const [dueBanner, setDueBanner] = useState(false);
   const dueNotice =
     status.mood !== "dead" && status.alerts?.length ? petPaymentAlertText(petName, status.alerts) : null;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -229,29 +226,29 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     fetch("/api/pet")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) throw new Error("load");
+        return res.json();
+      })
       .then((data: PetStatus | null) => {
         if (!cancelled && data) setStatus(data);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) notices.error("No se pudo cargar el estado de la mascota");
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
   useEffect(() => {
-    if (!status.begging || status.mood === "dead") {
-      setNotice(null);
-      return;
-    }
+    if (!status.begging || status.mood === "dead") return;
     const key = `debtia.petRemind.${new Date().toISOString().slice(0, 10)}`;
     if (window.localStorage.getItem(key) === "1") return;
     const text = `${petName} tiene hambre. Pagá una deuda para alimentarlo.`;
-    setNotice(text);
     window.localStorage.setItem(key, "1");
+    notices.warning(text);
     void announceFromPet(petName, text, "debtia-pet-hungry");
-    const hide = window.setTimeout(() => setNotice(null), 8000);
-    return () => window.clearTimeout(hide);
   }, [kind, petName, status.begging, status.mood]);
 
   useEffect(() => {
@@ -259,10 +256,8 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     const key = `debtia.petDue.${new Date().toISOString().slice(0, 10)}`;
     if (window.localStorage.getItem(key) === "1") return;
     window.localStorage.setItem(key, "1");
-    setDueBanner(true);
+    notices.warning(dueNotice);
     void announceFromPet(petName, dueNotice, "debtia-pet-due");
-    const hide = window.setTimeout(() => setDueBanner(false), 10000);
-    return () => window.clearTimeout(hide);
   }, [dueNotice, petName]);
 
   useEffect(() => {
@@ -483,11 +478,10 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       setEating(false);
       if (canAnimate) setFood({ startX, startY, endX, endY });
       setConfettiOn(true);
-      setCongrats(
-        debtName
-          ? `¡Felicitaciones! ${currentName} se comió la deuda de ${debtName}.`
-          : `¡Felicitaciones! ${currentName} se comió una deuda.`,
-      );
+      const congratsText = debtName
+        ? `¡Felicitaciones! ${currentName} se comió la deuda de ${debtName}.`
+        : `¡Felicitaciones! ${currentName} se comió una deuda.`;
+      notices.success(congratsText);
       setStatus((prev) => ({
         ...prev,
         mood: "fed",
@@ -526,7 +520,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
       };
       feedTimers.current.push(window.setTimeout(beginMeal, canAnimate ? 1050 : 0));
       feedTimers.current.push(window.setTimeout(() => setConfettiOn(false), 4200));
-      feedTimers.current.push(window.setTimeout(() => setCongrats(null), PET_CONGRATS_MS));
       feedTimers.current.push(
         window.setTimeout(() => {
           fetch("/api/pet")
@@ -644,14 +637,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
     <>
       {children}
 
-      {showFloatingPet && (notice || (dueBanner && dueNotice)) ? (
-        <div className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4" role="status">
-          <p className="rounded-2xl bg-[var(--panel)]/95 px-4 py-3 text-center text-sm text-[var(--warn)] shadow-2xl ring-1 ring-white/10">
-            {dueBanner && dueNotice ? dueNotice : notice}
-          </p>
-        </div>
-      ) : null}
-
       {showBubbles && status.begging && prefs.visible && !prefs.minimized ? (
         <div
           ref={askRef}
@@ -688,18 +673,6 @@ export function DebtPetHost({ children }: { children: React.ReactNode }) {
           role="status"
         >
           Acariciame.
-        </div>
-      ) : null}
-
-      {congrats ? (
-        <div
-          className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4"
-          role="status"
-          aria-live="polite"
-        >
-          <p className="rounded-2xl bg-[var(--panel)]/95 px-4 py-3 text-center text-sm font-medium text-[var(--ok)] shadow-2xl ring-1 ring-white/10">
-            {congrats}
-          </p>
         </div>
       ) : null}
 
