@@ -1,39 +1,53 @@
 "use client";
 
 import { useState } from "react";
+import { notices } from "@/lib/notify";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setError("");
-    setInfo("");
 
     const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
-    const res = await fetch(endpoint, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    setLoading(false);
-
-    if (!res.ok) {
-      setError(data.error || "No se pudo continuar");
-      return;
-    }
-
-    if (mode === "signup") {
-      setInfo("Cuenta creada. Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión.");
-      setMode("login");
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "No se pudo continuar");
+          return data;
+        },
+        {
+          loading: mode === "login" ? "Entrando" : "Creando cuenta",
+          success: mode === "login" ? "Sesión iniciada" : "Cuenta creada",
+          error: (err) => (err instanceof Error ? err.message : "No se pudo continuar"),
+          description:
+            mode === "signup"
+              ? "Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión."
+              : undefined,
+        },
+      );
+      setLoading(false);
+      if (mode === "signup") {
+        notices.info(
+          "Cuenta creada",
+          "Si pide confirmación de email, confirmala o creá el usuario desde el panel de Supabase con “Auto Confirm”. Luego iniciá sesión.",
+        );
+        setMode("login");
+        return;
+      }
+    } catch {
+      setLoading(false);
       return;
     }
 
@@ -80,8 +94,6 @@ export default function LoginPage() {
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
         </label>
-        {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
-        {info ? <p className="text-sm text-[var(--ok)]">{info}</p> : null}
         <button
           type="submit"
           disabled={loading}
@@ -93,9 +105,13 @@ export default function LoginPage() {
           type="button"
           className="w-full text-sm text-[var(--muted)] hover:text-[var(--ink)]"
           onClick={() => {
-            setMode((m) => (m === "login" ? "signup" : "login"));
-            setError("");
-            setInfo("");
+            setMode((m) => {
+              const next = m === "login" ? "signup" : "login";
+              if (next === "signup") {
+                notices.info("Crear cuenta", "Completá email y una contraseña de al menos 6 caracteres.");
+              }
+              return next;
+            });
           }}
         >
           {mode === "login" ? "¿Primera vez? Crear cuenta" : "Ya tengo cuenta — Entrar"}

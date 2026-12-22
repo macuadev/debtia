@@ -81,7 +81,6 @@ export function HoldDeleteDialog({
         <p className="mt-3 text-sm text-[var(--muted)]">
           Esta línea se borra del mes. Mantené presionado Eliminar durante 3 segundos para confirmar.
         </p>
-        {error ? <p className="mt-3 text-sm text-red-300">{error}</p> : null}
         <div className="mt-6 grid gap-2 sm:grid-cols-2">
           <button
             type="button"

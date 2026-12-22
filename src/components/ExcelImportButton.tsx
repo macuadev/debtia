@@ -2,39 +2,44 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { notices } from "@/lib/notify";
 
 export function ExcelImportButton() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
 
   async function onFile(file: File | null) {
     if (!file) return;
     setBusy(true);
-    setMsg("");
     try {
-      const body = new FormData();
-      body.append("file", file);
-      const res = await fetch("/api/import/excel", { method: "POST", body });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        months?: number;
-        debts?: number;
-        items?: number;
-        payments?: number;
-      };
-      if (!res.ok) {
-        setMsg(data.error || "Error al importar");
-        return;
-      }
-      setMsg(
-        `Importado: ${data.months} meses, ${data.debts} deudas, ${data.items} ítems, ${data.payments} pagos.`,
+      await notices.promise(
+        async () => {
+          const body = new FormData();
+          body.append("file", file);
+          const res = await fetch("/api/import/excel", { method: "POST", body });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            error?: string;
+            months?: number;
+            debts?: number;
+            items?: number;
+            payments?: number;
+          };
+          if (!res.ok) throw new Error(data.error || "No se pudo importar el Excel");
+          return data;
+        },
+        {
+          loading: "Importando Excel",
+          success: "Excel importado",
+          error: (err) => (err instanceof Error ? err.message : "No se pudo subir el archivo"),
+          description: (data) =>
+            `${data.months} meses, ${data.debts} deudas, ${data.items} ítems, ${data.payments} pagos.`,
+        },
       );
       router.refresh();
     } catch {
-      setMsg("No se pudo subir el archivo");
+      return;
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -62,7 +67,6 @@ export function ExcelImportButton() {
       >
         {busy ? "Importando…" : "Importar Excel"}
       </button>
-      {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}
     </div>
   );
 }

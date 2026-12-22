@@ -35,6 +35,10 @@ input, button, select, textarea {
   font: inherit;
 }
 
+[data-sileo-viewport] {
+  z-index: 90;
+}
+
 .ui-btn {
   display: inline-flex;
   align-items: center;

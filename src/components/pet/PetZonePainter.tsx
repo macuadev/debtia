@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PetDetailStudio } from "@/components/pet/PetDetailStudio";
 import { BOWL_HEART_SIZE, drawHeart, loadBowlDrawing } from "@/lib/bowl-art";
 import { FUR_SWATCHES, PET_DRAWING_MAX, PET_ZONES, type PetKind, type PetLook, type PetZone } from "@/lib/pet";
+import { notices } from "@/lib/notify";
 
 const ART_WIDTH = 384;
 const ART_HEIGHT = 288;
@@ -74,6 +75,10 @@ export function PetZonePainter({
   const [tool, setTool] = useState<Tool>("draw");
   const [paintColor, setPaintColor] = useState("#c4455a");
   const [tooBig, setTooBig] = useState(false);
+
+  useEffect(() => {
+    if (tooBig) notices.warning("El dibujo es demasiado grande para guardarlo. Borrá una parte.");
+  }, [tooBig]);
   const drawing = look.drawing ?? "";
   const fill = look.zones?.back ?? look.fur;
   const fillRef = useRef(fill);
@@ -271,11 +276,6 @@ export function PetZonePainter({
         onPointerUp={endStroke}
         onPointerCancel={endStroke}
       />
-      {tooBig ? (
-        <p role="alert" className="text-xs text-[var(--muted)]">
-          El dibujo es demasiado grande para guardarlo. Borrá una parte.
-        </p>
-      ) : null}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Herramientas del lomo">
         {TOOLS.map((option) => (
           <button

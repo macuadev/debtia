@@ -14,6 +14,7 @@ import {
   uvToDetailPoint,
   type DetailPoint,
 } from "@/lib/pet-detail";
+import { notices } from "@/lib/notify";
 import {
   DEFAULT_PET_LOOKS,
   FUR_SWATCHES,
@@ -195,7 +196,10 @@ export function PetDetailStudio({
   const [brush, setBrush] = useState(PET_DETAIL_BRUSH);
   const [tooBig, setTooBig] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tooBig) notices.warning("El detalle quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.");
+  }, [tooBig]);
   const [picked, setPicked] = useState<string | null>(null);
   const [region, setRegion] = useState<string>("nose");
   const [zoom, setZoom] = useState(1.85);
@@ -393,14 +397,13 @@ export function PetDetailStudio({
   };
 
   const onPickPhoto = (file: File | null) => {
-    setPhotoError(null);
     if (!file) return;
     if (!isLikelyImage(file)) {
-      setPhotoError("Elegí una foto (JPG, PNG, WEBP o similar).");
+      notices.warning("Elegí una foto (JPG, PNG, WEBP o similar).");
       return;
     }
     if (file.size > 8_000_000) {
-      setPhotoError("La foto pesa demasiado. Probá con una de menos de 8 MB.");
+      notices.warning("La foto pesa demasiado. Probá con una de menos de 8 MB.");
       return;
     }
     const url = URL.createObjectURL(file);
@@ -596,11 +599,6 @@ export function PetDetailStudio({
             </button>
           </div>
           <p className="text-sm text-[var(--muted)]">{TOOLS.find((option) => option.id === tool)?.hint}</p>
-          {tooBig ? (
-            <p role="alert" className="text-xs text-[var(--warn)]">
-              El detalle quedó muy pesado y el último cambio no se guardó. Borrá un poco para seguir.
-            </p>
-          ) : null}
 
           <label className="block text-xs text-[var(--muted)]">
             Tamaño del pincel
@@ -689,11 +687,6 @@ export function PetDetailStudio({
                 }`}
                 onPointerDown={samplePhoto}
               />
-            ) : null}
-            {photoError ? (
-              <p role="alert" className="text-xs text-[var(--warn)]">
-                {photoError}
-              </p>
             ) : null}
           </div>
         </div>

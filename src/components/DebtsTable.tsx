@@ -9,6 +9,7 @@ import { HoldDeleteDialog } from "@/components/HoldDeleteDialog";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
+import { notices } from "@/lib/notify";
 
 export function DebtsTable({ items }: { items: MonthItem[] }) {
   const router = useRouter();
@@ -20,15 +21,28 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
   async function deleteDebt(item: MonthItem) {
     setBusy(item.id);
     setDeleteError("");
-    const res = await fetch("/api/month-items", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id }),
-    });
-    setBusy(null);
-    if (!res.ok) {
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch("/api/month-items", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: item.id }),
+          });
+          if (!res.ok) throw new Error("No se pudo eliminar la deuda");
+        },
+        {
+          loading: "Eliminando deuda",
+          success: "Deuda eliminada",
+          error: "No se pudo eliminar la deuda",
+          description: item.name,
+        },
+      );
+    } catch {
       setDeleteError("No se pudo eliminar la deuda");
       return;
+    } finally {
+      setBusy(null);
     }
     setPendingDelete(null);
     if (editing?.id === item.id) setEditing(null);
@@ -40,13 +54,30 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
     if (remaining <= 0) return;
     const origin = feedOrigin(button);
     setBusy(item.id);
-    const res = await fetch("/api/payments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ monthItemId: item.id, amount: remaining, note: "Pago completo" }),
-    });
-    setBusy(null);
-    if (res.ok) feedDebtPet({ debtName: item.name, ...origin });
+    try {
+      await notices.promise(
+        async () => {
+          const res = await fetch("/api/payments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ monthItemId: item.id, amount: remaining, note: "Pago completo" }),
+          });
+          if (!res.ok) throw new Error("No se pudo registrar el pago");
+        },
+        {
+          loading: "Registrando pago",
+          success: "Pago registrado",
+          error: "No se pudo registrar el pago",
+          description: item.name,
+        },
+      );
+    } catch {
+      return;
+    } finally {
+      setBusy(null);
+    }
+    feedDebtPet({ debtName: item.name, ...origin });
+    notices.success("Pago registrado", item.name);
     router.refresh();
   }
 
