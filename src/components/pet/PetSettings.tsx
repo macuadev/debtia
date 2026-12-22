@@ -305,7 +305,7 @@ export function PetSettings() {
         </div>
       </div>
 
-      <PetZonePainter key={kind} look={look} onChange={(patch) => savePetLook(kind, patch)} />
+      <PetZonePainter key={kind} kind={kind} look={look} onChange={(patch) => savePetLook(kind, patch)} />
 
       <label className="block text-sm text-[var(--muted)]">
         Tamaño de la mascota
