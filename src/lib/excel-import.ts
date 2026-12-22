@@ -182,6 +182,7 @@ export function parseExcelBuffer(
     month_items: [],
     payments: [],
     push_subscriptions: [],
+    projection_plans: [],
     notification_log: [],
   };
 

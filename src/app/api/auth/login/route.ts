@@ -21,5 +21,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email o contraseña incorrectos" }, { status: 401 });
   }
   const res = NextResponse.json({ ok: true, mode: "local" });
-  return applyLocalSessionCookie(res, email);
+  return applyLocalSessionCookie(res, email, request);
 }

@@ -1,10 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -21,6 +19,7 @@ export default function LoginPage() {
     const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/signup";
     const res = await fetch(endpoint, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
@@ -38,8 +37,9 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/");
-    router.refresh();
+    const next = new URLSearchParams(window.location.search).get("next") || "/";
+    const dest = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    window.location.assign(dest);
   }
 
   return (

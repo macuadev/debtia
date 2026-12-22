@@ -44,6 +44,27 @@ export function normalizeDisplayName(value: string) {
   return { name };
 }
 
+export function requestIsHttps(request: Request): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto");
+  if (forwarded) return forwarded.split(",")[0]?.trim() === "https";
+  if (process.env.VERCEL === "1") return true;
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function localSessionCookieOptions(secure: boolean) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure,
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  };
+}
+
 function buildLocalSessionValue(email: string) {
   const payload = Buffer.from(
     JSON.stringify({
@@ -55,20 +76,16 @@ function buildLocalSessionValue(email: string) {
   return `${payload}.${sign(payload)}`;
 }
 
-export function applyLocalSessionCookie(res: NextResponse, email: string) {
-  res.cookies.set(SESSION_COOKIE, buildLocalSessionValue(email), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+export function applyLocalSessionCookie(res: NextResponse, email: string, request: Request) {
+  res.cookies.set(SESSION_COOKIE, buildLocalSessionValue(email), localSessionCookieOptions(requestIsHttps(request)));
   return res;
 }
 
-export function clearLocalSessionCookie(res: NextResponse) {
+export function clearLocalSessionCookie(res: NextResponse, request: Request) {
   res.cookies.set(SESSION_COOKIE, "", {
     httpOnly: true,
+    sameSite: "lax",
+    secure: requestIsHttps(request),
     path: "/",
     maxAge: 0,
   });
@@ -125,13 +142,10 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 
 export async function setLocalSession(email: string) {
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, buildLocalSessionValue(email), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  const headerStore = await import("next/headers").then((mod) => mod.headers());
+  const forwarded = headerStore.get("x-forwarded-proto");
+  const secure = forwarded ? forwarded.split(",")[0]?.trim() === "https" : false;
+  jar.set(SESSION_COOKIE, buildLocalSessionValue(email), localSessionCookieOptions(secure));
 }
 
 export async function clearLocalSession() {
