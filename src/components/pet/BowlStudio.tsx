@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { disposeBowlObject, makePetBowl } from "@/components/pet/PetBowl";
 import {
@@ -159,7 +160,8 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     };
   }, [fullscreen]);
 
-  useEffect(() => {
+  // Re-bind WebGL when fullscreen portals the canvas to document.body (new DOM node).
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let renderer: THREE.WebGLRenderer;
@@ -192,30 +194,36 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     const observer = new ResizeObserver(() => {
       const width = canvas.clientWidth || 320;
       const height = canvas.clientHeight || 240;
+      if (width < 2 || height < 2) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
       render(view);
     });
     observer.observe(canvas);
-    const rebuildBowl = () => {
-      if (view.bowl) {
-        view.scene.remove(view.bowl);
-        disposeBowlObject(view.bowl);
-      }
-      view.bowl = makePetBowl(true, lookRef.current, undefined, view.art);
-      view.bowl.scale.setScalar(lookRef.current.scale);
-      view.scene.add(view.bowl);
-      repaint(view, lookRef.current);
-    };
-    rebuildBowl();
+    view.bowl = makePetBowl(true, lookRef.current, undefined, view.art);
+    view.bowl.scale.setScalar(lookRef.current.scale);
+    view.scene.add(view.bowl);
+    repaint(view, lookRef.current);
+    const drawing = lookRef.current.drawing;
+    if (drawing) {
+      void loadBowlDrawing(drawing).then((image) => {
+        if (viewRef.current !== view) return;
+        const ctx = view.ink.getContext("2d");
+        if (!ctx) return;
+        ctx.clearRect(0, 0, view.ink.width, view.ink.height);
+        if (image) ctx.drawImage(image, 0, 0, view.ink.width, view.ink.height);
+        inkSourceRef.current = drawing;
+        repaint(view, lookRef.current);
+      });
+    }
     return () => {
-      viewRef.current = null;
+      if (viewRef.current === view) viewRef.current = null;
       observer.disconnect();
       disposeBowlObject(scene);
       renderer.dispose();
     };
-  }, []);
+  }, [fullscreen]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -268,12 +276,18 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     const view = viewRef.current;
     const canvas = canvasRef.current;
     if (!view || !canvas) return;
-    const width = canvas.clientWidth || 320;
-    const height = canvas.clientHeight || 240;
-    view.renderer.setSize(width, height, false);
-    view.camera.aspect = width / Math.max(1, height);
-    view.camera.updateProjectionMatrix();
-    render(view);
+    const syncSize = () => {
+      const width = canvas.clientWidth || 320;
+      const height = canvas.clientHeight || 240;
+      if (width < 2 || height < 2) return;
+      view.renderer.setSize(width, height, false);
+      view.camera.aspect = width / Math.max(1, height);
+      view.camera.updateProjectionMatrix();
+      render(view);
+    };
+    // Wait a frame so fullscreen layout (flex heights) is settled before measuring.
+    const frame = window.requestAnimationFrame(syncSize);
+    return () => window.cancelAnimationFrame(frame);
   }, [fullscreen, screenTurned]);
 
   const rotate = (delta: number) => {
@@ -417,12 +431,12 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
   };
 
   const canvasBlock = (
-    <div className={fullscreen ? "flex min-h-[40vh] flex-1 flex-col" : "mx-auto w-full max-w-lg"}>
+    <div className={fullscreen ? "mx-auto w-full max-w-2xl shrink-0" : "mx-auto w-full max-w-lg"}>
       <canvas
         ref={canvasRef}
         className={
           fullscreen
-            ? "min-h-[36vh] w-full flex-1 cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
+            ? "aspect-[4/3] max-h-[min(52vh,480px)] w-full cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
             : "aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-black/20 ring-1 ring-white/10"
         }
         role="img"
@@ -651,13 +665,22 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     </div>
   );
 
-  if (!fullscreen) return editor;
-
-  return (
-    <div className="fixed inset-0 z-[80] bg-[var(--bg)]/95 backdrop-blur-sm" role="dialog" aria-modal aria-label="Editor del platito a pantalla completa">
+  const shell = (
+    <div
+      className={fullscreen ? "fixed inset-0 z-[80] flex flex-col bg-[var(--background)]" : "relative"}
+      role={fullscreen ? "dialog" : undefined}
+      aria-modal={fullscreen || undefined}
+      aria-label={fullscreen ? "Editor del platito a pantalla completa" : undefined}
+    >
       {editor}
     </div>
   );
+
+  // Portal escapes parent stacking contexts so the editor covers the whole app.
+  if (fullscreen && typeof document !== "undefined") {
+    return createPortal(shell, document.body);
+  }
+  return shell;
 }
 
 function Chip({
