@@ -1,10 +1,24 @@
+import { CardComparison } from "@/components/CardComparison";
+import { MonthSelector } from "@/components/MonthSelector";
 import { ProjectionPlanner } from "@/components/ProjectionPlanner";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
+import { previousYearMonth } from "@/lib/month-selection";
+import { projectionTarget, readSelectedMonth } from "@/lib/selected-month";
 import Link from "next/link";
 
-export default async function ProyeccionPage() {
-  const data = await getStore().getProjection();
+export default async function ProyeccionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ y?: string; m?: string }>;
+}) {
+  const target = projectionTarget(await readSelectedMonth(searchParams));
+  const base = previousYearMonth(target.year, target.month);
+  const store = getStore();
+  const [data, cards] = await Promise.all([
+    store.getProjection(base),
+    store.getCardHistory(),
+  ]);
   const currentLabel = monthLabel(data.projection.currentYear, data.projection.currentMonth);
   const nextLabel = monthLabel(data.projection.targetYear, data.projection.targetMonth);
   const ready = data.projection.canShowNextMonth;
@@ -16,6 +30,7 @@ export default async function ProyeccionPage() {
         <h1 className="font-[family-name:var(--font-display)] text-4xl">
           {ready ? nextLabel : currentLabel}
         </h1>
+        <MonthSelector year={target.year} month={target.month} basePath="/proyeccion" />
         <p className="max-w-3xl text-[var(--muted)]">
           {ready
             ? "Vista del mes siguiente como si ya hubiera empezado: deudas a pagar, ingresos y lo que queda después de cubrir todo."
@@ -43,12 +58,19 @@ export default async function ProyeccionPage() {
           <p className="text-sm text-[var(--warn)]">
             {currentLabel} todavía tiene saldo {formatGs(data.projection.currentMonthBalance)}.
             El mes siguiente no se muestra hasta que ese saldo quede en cero.{" "}
-            <Link href="/deudas" className="underline">
+            <Link href={`/deudas?y=${data.projection.currentYear}&m=${data.projection.currentMonth}`} className="underline">
               Ir a deudas
             </Link>
           </p>
         )}
       </section>
+
+      <CardComparison
+        spends={cards.spends}
+        goals={cards.goals}
+        defaultMonth={target.month}
+        defaultGoalYear={target.year}
+      />
 
       {ready ? (
         <ProjectionPlanner

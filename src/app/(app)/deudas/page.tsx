@@ -1,15 +1,31 @@
 import { AddDebtForm } from "@/components/AddDebtForm";
+import { AdvancePayList } from "@/components/AdvancePayList";
+import { DebtsOutlook } from "@/components/DebtsOutlook";
 import { DebtsTable } from "@/components/DebtsTable";
+import { MonthSelector } from "@/components/MonthSelector";
 import { SalaryForm } from "@/components/SalaryForm";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
+import { nextYearMonth } from "@/lib/projection";
+import { previousYearMonth } from "@/lib/month-selection";
+import { debtsMonth, readSelectedMonth } from "@/lib/selected-month";
 
-export default async function DeudasPage() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
+export default async function DeudasPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ y?: string; m?: string }>;
+}) {
+  const selected = debtsMonth(await readSelectedMonth(searchParams));
+  const year = selected.year;
+  const month = selected.month;
   const store = getStore();
+  const previous = previousYearMonth(year, month);
+  await store.ensureNextMonth(previous.year, previous.month);
+
   const { month: m, items } = await store.getMonthDetail(year, month);
+  const next = nextYearMonth(year, month);
+  const nextDetail = await store.getMonthDetail(next.year, next.month);
+  const projectionData = await store.getProjection({ year, month }, { preview: true });
   const sorted = [...items].sort((a, b) => {
     const da = a.due_date || "9999";
     const db = b.due_date || "9999";
@@ -18,18 +34,34 @@ export default async function DeudasPage() {
 
   return (
     <div className="space-y-6">
-      <section>
-        <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Mes actual</p>
+      <section className="space-y-3">
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">Deudas del mes</p>
         <h1 className="font-[family-name:var(--font-display)] text-4xl">{monthLabel(year, month)}</h1>
-        <p className="mt-2 text-[var(--muted)]">
-          Registrá cuánto tenés que pagar y cuánto ya pagaste. Pendiente:{" "}
+        <MonthSelector year={year} month={month} basePath="/deudas" />
+        <p className="text-[var(--muted)]">
+          Salario, deudas y suscripciones de {monthLabel(year, month)}. Pendiente:{" "}
           <span className="text-[var(--warn)]">{formatGs(m?.still_to_pay ?? 0)}</span>
         </p>
       </section>
 
-      <SalaryForm year={year} month={month} salary={m?.salary ?? 0} />
+      <SalaryForm key={`${year}-${month}`} year={year} month={month} salary={m?.salary ?? 0} />
+      <DebtsOutlook
+        year={year}
+        month={month}
+        salary={Number(m?.salary ?? 0)}
+        items={sorted}
+        projection={projectionData.projection}
+        nextSalary={Number(nextDetail.month?.salary ?? 0)}
+      />
       <DebtsTable items={sorted} />
       <AddDebtForm year={year} month={month} />
+      <AdvancePayList
+        year={year}
+        month={month}
+        nextLabel={monthLabel(next.year, next.month)}
+        items={nextDetail.items}
+        projected={projectionData.projection.items}
+      />
     </div>
   );
 }

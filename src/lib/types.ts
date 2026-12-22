@@ -81,6 +81,8 @@ export type PushSubscriptionRecord = {
 export type ProjectionLoanPlan = {
   extraInstallments: number;
   customAmount: number | null;
+  goal?: number | null;
+  amount?: number | null;
 };
 
 export type ProjectionPlanRecord = {

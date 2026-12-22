@@ -21,6 +21,8 @@ import {
   type HistorySpend,
   type ProjectionPlan,
 } from "@/lib/projection";
+import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
+import { monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -161,7 +163,7 @@ export const localStore = {
     return { month: m, items };
   },
 
-  async getProjection(ref?: { year: number; month: number }) {
+  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
     const db = await ensureDb();
     const current = ref ?? currentYearMonth();
     const target = nextYearMonth(current.year, current.month);
@@ -204,8 +206,96 @@ export const localStore = {
       nextMonth,
       plan,
       history,
-      projection: projectNextMonth({ currentMonth, currentItems, nextMonth, plan, history }),
+      projection: projectNextMonth({
+        currentMonth,
+        currentItems,
+        nextMonth,
+        plan,
+        history,
+        preview: options?.preview,
+      }),
     };
+  },
+
+  async getCardHistory() {
+    const db = await ensureDb();
+    const spends: CardSpendPoint[] = [];
+    for (const month of db.months) {
+      for (const item of db.month_items.filter((row) => row.month_id === month.id && row.kind === "card")) {
+        spends.push({
+          year: month.year,
+          month: month.month,
+          name: item.name,
+          debtKey: debtKey(item),
+          amount: cardSpendAmount(item.monthly_amount, item.paid_amount),
+        });
+      }
+    }
+    const goals: CardGoalPoint[] = [];
+    for (const plan of db.projection_plans) {
+      for (const [key, loan] of Object.entries(plan.loans || {})) {
+        const goal = Number(loan.goal || 0);
+        if (goal <= 0) continue;
+        const named = db.month_items.find((item) => debtKey(item) === key || item.name.trim().toLowerCase() === key.toLowerCase());
+        goals.push({
+          year: plan.target_year,
+          month: plan.target_month,
+          debtKey: key,
+          name: named?.name,
+          goal,
+        });
+      }
+    }
+    return { spends, goals };
+  },
+
+  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean }) {
+    const db = await ensureDb();
+    const target = nextYearMonth(year, month);
+    const existing = db.months.find((row) => row.year === target.year && row.month === target.month) ?? null;
+    const existingItems = existing ? db.month_items.filter((item) => item.month_id === existing.id) : [];
+    if (existingItems.length > 0) return { month: existing, items: existingItems, created: false };
+
+    const projection = await this.getProjection({ year, month }, { preview: options?.preview });
+    if (!options?.preview && !projection.projection.currentMonthPaid) {
+      return { month: existing, items: existingItems, created: false };
+    }
+    if (!projection.projection.items.length) {
+      return { month: existing, items: existingItems, created: false };
+    }
+
+    const next = getOrCreateMonth(db, target.year, target.month);
+    for (const projected of projection.projection.items) {
+      const source = sourceForProjection(projection.currentItems, projected);
+      db.month_items.push(
+        monthItemFromProjection({
+          id: uid(),
+          userId: LOCAL_USER_ID,
+          monthId: next.id,
+          projected,
+          source,
+        }),
+      );
+    }
+    refreshMonth(db, next.id);
+    await saveDb(db);
+    return {
+      month: next,
+      items: db.month_items.filter((item) => item.month_id === next.id),
+      created: true,
+    };
+  },
+
+  async rollForwardIfPaid(monthId: string) {
+    const db = await ensureDb();
+    const month = db.months.find((row) => row.id === monthId);
+    if (!month) return;
+    const items = db.month_items.filter((item) => item.month_id === monthId);
+    const unpaid = items.some(
+      (item) => Number(item.remaining_amount) > 0 || Number(item.paid_amount) < Number(item.monthly_amount),
+    );
+    if (!items.length || unpaid) return;
+    await this.ensureNextMonth(month.year, month.month);
   },
 
   async saveProjectionPlan(plan: ProjectionPlan) {
@@ -278,6 +368,7 @@ export const localStore = {
     }
     refreshMonth(db, item.month_id);
     await saveDb(db);
+    await this.rollForwardIfPaid(item.month_id);
     return item;
   },
 
@@ -400,6 +491,7 @@ export const localStore = {
     item.remaining_amount = Math.max(0, Number(item.monthly_amount) - Number(item.paid_amount));
     refreshMonth(db, item.month_id);
     await saveDb(db);
+    await this.rollForwardIfPaid(item.month_id);
     return { payment, item };
   },
 

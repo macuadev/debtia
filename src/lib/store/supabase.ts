@@ -19,6 +19,8 @@ import {
   type HistorySpend,
   type ProjectionPlan,
 } from "@/lib/projection";
+import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
+import { monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
 import { getSessionUser } from "@/lib/auth/session";
 
 async function userId(): Promise<string> {
@@ -133,7 +135,7 @@ export const supabaseStore = {
     return { month: m as Month, items: (items || []) as MonthItem[] };
   },
 
-  async getProjection(ref?: { year: number; month: number }) {
+  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
     const uid = await userId();
     const current = ref ?? currentYearMonth();
     const target = nextYearMonth(current.year, current.month);
@@ -190,8 +192,114 @@ export const supabaseStore = {
       nextMonth,
       plan,
       history,
-      projection: projectNextMonth({ currentMonth, currentItems, nextMonth, plan, history }),
+      projection: projectNextMonth({
+        currentMonth,
+        currentItems,
+        nextMonth,
+        plan,
+        history,
+        preview: options?.preview,
+      }),
     };
+  },
+
+  async getCardHistory() {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const [{ data: months }, { data: items }, { data: plans }] = await Promise.all([
+      admin.from("months").select("id, year, month").eq("user_id", uid),
+      admin.from("month_items").select("month_id, name, kind, debt_id, monthly_amount, paid_amount").eq("user_id", uid).eq("kind", "card"),
+      admin.from("projection_plans").select("target_year, target_month, loans").eq("user_id", uid),
+    ]);
+    const monthById = new Map((months || []).map((month) => [month.id, month]));
+    const spends: CardSpendPoint[] = [];
+    for (const item of items || []) {
+      const month = monthById.get(item.month_id);
+      if (!month) continue;
+      spends.push({
+        year: month.year,
+        month: month.month,
+        name: item.name,
+        debtKey: item.debt_id || item.name.trim().toLowerCase(),
+        amount: cardSpendAmount(item.monthly_amount, item.paid_amount),
+      });
+    }
+    const goals: CardGoalPoint[] = [];
+    for (const plan of plans || []) {
+      const loans = (plan.loans || {}) as Record<string, { goal?: number | null }>;
+      for (const [key, loan] of Object.entries(loans)) {
+        const goal = Number(loan.goal || 0);
+        if (goal <= 0) continue;
+        const named = (items || []).find(
+          (item) => item.debt_id === key || item.name.trim().toLowerCase() === key.toLowerCase(),
+        );
+        goals.push({
+          year: plan.target_year,
+          month: plan.target_month,
+          debtKey: key,
+          name: named?.name,
+          goal,
+        });
+      }
+    }
+    return { spends, goals };
+  },
+
+  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean }) {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const target = nextYearMonth(year, month);
+    const existing = await this.getMonthDetail(target.year, target.month);
+    if (existing.items.length > 0) return { ...existing, created: false };
+
+    const projection = await this.getProjection({ year, month }, { preview: options?.preview });
+    if (!options?.preview && !projection.projection.currentMonthPaid) {
+      return { ...existing, created: false };
+    }
+    if (!projection.projection.items.length) return { ...existing, created: false };
+
+    let monthRow = existing.month;
+    if (!monthRow) {
+      const inserted = await admin
+        .from("months")
+        .insert({ user_id: uid, year: target.year, month: target.month, salary: 0 })
+        .select("*")
+        .single();
+      throwIfError(inserted.error, "No se pudo crear el mes siguiente");
+      monthRow = inserted.data as Month;
+    }
+
+    const rows = projection.projection.items.map((projected) => {
+      const source = sourceForProjection(projection.currentItems, projected);
+      const item = monthItemFromProjection({
+        id: crypto.randomUUID(),
+        userId: uid,
+        monthId: monthRow!.id,
+        projected,
+        source,
+      });
+      const { id: _id, ...rest } = item;
+      return rest;
+    });
+    const insertedItems = await admin.from("month_items").insert(rows).select("*");
+    throwIfError(insertedItems.error, "No se pudieron crear las deudas del mes siguiente");
+    await refreshMonth(monthRow.id, uid);
+    const detail = await this.getMonthDetail(target.year, target.month);
+    return { ...detail, created: true };
+  },
+
+  async rollForwardIfPaid(monthId: string) {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { data: month } = await admin.from("months").select("*").eq("id", monthId).eq("user_id", uid).maybeSingle();
+    if (!month) return;
+    const { data: items } = await admin.from("month_items").select("*").eq("month_id", monthId);
+    const rows = (items || []) as MonthItem[];
+    const unpaid = rows.some(
+      (item) => Number(item.remaining_amount) > 0 || Number(item.paid_amount) < Number(item.monthly_amount),
+    );
+    if (!rows.length || unpaid) return;
+    await this.ensureNextMonth(month.year, month.month);
   },
 
   async saveProjectionPlan(plan: ProjectionPlan) {
@@ -301,6 +409,7 @@ export const supabaseStore = {
     }
 
     await refreshMonth(item.month_id, uid);
+    await this.rollForwardIfPaid(item.month_id);
     return data as MonthItem;
   },
 
@@ -508,6 +617,7 @@ export const supabaseStore = {
       .select("*")
       .single();
     await refreshMonth(item.month_id, uid);
+    await this.rollForwardIfPaid(item.month_id);
     return { payment, item: updated as MonthItem };
   },
 
