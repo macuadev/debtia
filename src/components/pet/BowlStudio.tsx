@@ -268,12 +268,18 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     const view = viewRef.current;
     const canvas = canvasRef.current;
     if (!view || !canvas) return;
-    const width = canvas.clientWidth || 320;
-    const height = canvas.clientHeight || 240;
-    view.renderer.setSize(width, height, false);
-    view.camera.aspect = width / Math.max(1, height);
-    view.camera.updateProjectionMatrix();
-    render(view);
+    const syncSize = () => {
+      const width = canvas.clientWidth || 320;
+      const height = canvas.clientHeight || 240;
+      if (width < 2 || height < 2) return;
+      view.renderer.setSize(width, height, false);
+      view.camera.aspect = width / Math.max(1, height);
+      view.camera.updateProjectionMatrix();
+      render(view);
+    };
+    // Wait a frame so fullscreen layout (flex heights) is settled before measuring.
+    const frame = window.requestAnimationFrame(syncSize);
+    return () => window.cancelAnimationFrame(frame);
   }, [fullscreen, screenTurned]);
 
   const rotate = (delta: number) => {
@@ -417,12 +423,12 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
   };
 
   const canvasBlock = (
-    <div className={fullscreen ? "flex min-h-[40vh] flex-1 flex-col" : "mx-auto w-full max-w-lg"}>
+    <div className={fullscreen ? "flex min-h-[42vh] flex-1 flex-col" : "mx-auto w-full max-w-lg"}>
       <canvas
         ref={canvasRef}
         className={
           fullscreen
-            ? "min-h-[36vh] w-full flex-1 cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
+            ? "aspect-[4/3] max-h-[min(58vh,520px)] min-h-[42vh] w-full flex-1 cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
             : "aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-black/20 ring-1 ring-white/10"
         }
         role="img"
@@ -651,10 +657,17 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
     </div>
   );
 
-  if (!fullscreen) return editor;
-
+  // Keep one stable wrapper so the WebGL <canvas> is not remounted when entering
+  // fullscreen (a remount leaves the renderer bound to a disposed DOM node).
   return (
-    <div className="fixed inset-0 z-[80] bg-[var(--bg)]/95 backdrop-blur-sm" role="dialog" aria-modal aria-label="Editor del platito a pantalla completa">
+    <div
+      className={
+        fullscreen ? "fixed inset-0 z-[80] bg-[var(--bg)]" : "relative"
+      }
+      role={fullscreen ? "dialog" : undefined}
+      aria-modal={fullscreen || undefined}
+      aria-label={fullscreen ? "Editor del platito a pantalla completa" : undefined}
+    >
       {editor}
     </div>
   );
