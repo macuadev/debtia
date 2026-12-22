@@ -35,7 +35,7 @@ const PAINT_SWATCHES = [
 const DIST_MIN = 0.16;
 const DIST_MAX = 2.4;
 const BRUSH_MIN = 4;
-const BRUSH_MAX = 64;
+const BRUSH_MAX = 320;
 
 type Mode = "hand" | "paint" | "erase";
 type Sheet = "none" | "tools" | "colors";
@@ -47,6 +47,8 @@ type View = {
   root: THREE.Object3D | null;
   zones: PetZoneLayer;
   paint: HTMLCanvasElement;
+  paintCtx: CanvasRenderingContext2D | null;
+  canvasRect: DOMRect | null;
   texture: THREE.CanvasTexture;
   meshes: THREE.Mesh[];
   pickMeshes: THREE.Mesh[];
@@ -100,7 +102,8 @@ function paintMeshes(root: THREE.Object3D) {
 
 function hitPoint(view: View, canvas: HTMLCanvasElement, clientX: number, clientY: number): DetailPoint | null {
   if (!view.root || view.pickMeshes.length === 0) return null;
-  const rect = canvas.getBoundingClientRect();
+  const rect = view.canvasRect ?? canvas.getBoundingClientRect();
+  view.canvasRect = rect;
   view.pointer.set(
     ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
     1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2,
@@ -278,6 +281,8 @@ export function PetDetailStudio({
       root: null,
       zones,
       paint,
+      paintCtx: paint.getContext("2d", { willReadFrequently: false }),
+      canvasRect: null,
       texture,
       meshes: [],
       pickMeshes: [],
@@ -297,6 +302,7 @@ export function PetDetailStudio({
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
+      view.canvasRect = null;
       render(view);
     });
     observer.observe(canvas);
@@ -372,7 +378,7 @@ export function PetDetailStudio({
       stroke.last = null;
       return;
     }
-    const ctx = view.paint.getContext("2d", { willReadFrequently: false });
+    const ctx = view.paintCtx;
     if (!ctx) return;
     const erase = modeRef.current === "erase";
     connectDetailStroke(ctx, stroke.last, point, {
@@ -444,6 +450,7 @@ export function PetDetailStudio({
     const view = viewRef.current;
     if (!view) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    view.canvasRect = canvas.getBoundingClientRect();
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -661,7 +668,10 @@ export function PetDetailStudio({
             <span
               aria-hidden
               className="rounded-full bg-[var(--ink)]"
-              style={{ width: Math.max(8, brush / 2), height: Math.max(8, brush / 2) }}
+              style={{
+                width: Math.min(28, Math.max(8, brush / 8)),
+                height: Math.min(28, Math.max(8, brush / 8)),
+              }}
             />
           </div>
         </div>
