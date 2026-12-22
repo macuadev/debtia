@@ -20,7 +20,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className="flex items-center gap-3 text-left text-sm text-[var(--ink)] disabled:opacity-40"
     >
-      <span className="ui-switch" aria-hidden="true" />
+      <span className={`ui-switch ${checked ? "is-on" : ""}`} aria-hidden="true" />
       <span>{label}</span>
     </button>
   );

@@ -123,10 +123,10 @@ textarea:focus {
   background: white;
   transition: transform 160ms ease;
 }
-.ui-switch[aria-checked="true"] {
+.ui-switch.is-on {
   background: var(--accent);
 }
-.ui-switch[aria-checked="true"]::after {
+.ui-switch.is-on::after {
   transform: translateX(1.15rem);
 }
 .ui-loader {
