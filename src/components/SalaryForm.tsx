@@ -42,7 +42,7 @@ export function SalaryForm({
           placeholder="ej. 9.550.000"
         />
       </label>
-      <button type="submit" className="rounded-lg bg-[var(--chip)] px-4 py-2 text-[var(--ink)]">
+      <button type="submit" className="ui-btn ui-btn-quiet">
         Actualizar
       </button>
     </form>

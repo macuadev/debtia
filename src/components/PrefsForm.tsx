@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { NotificationPrefs } from "@/lib/types";
+import { Switch } from "@/components/ui/Switch";
 
 export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
   const router = useRouter();
@@ -36,18 +37,9 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
 
   return (
     <form onSubmit={save} className="space-y-3 rounded-2xl bg-[var(--panel)] p-4 ring-1 ring-white/10">
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} />
-        Email de recordatorios
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={pushEnabled} onChange={(e) => setPushEnabled(e.target.checked)} />
-        Push del navegador
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} />
-        Recordatorio semanal si falta cargar pagos
-      </label>
+      <Switch checked={emailEnabled} onChange={setEmailEnabled} label="Email de recordatorios" />
+      <Switch checked={pushEnabled} onChange={setPushEnabled} label="Push del navegador" />
+      <Switch checked={weekly} onChange={setWeekly} label="Recordatorio semanal si falta cargar pagos" />
       <label className="block text-sm text-[var(--muted)]">
         Días de anticipación (ej. 3,1,0)
         <input
@@ -56,7 +48,7 @@ export function PrefsForm({ prefs }: { prefs: NotificationPrefs }) {
           onChange={(e) => setDays(e.target.value)}
         />
       </label>
-      <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 text-white">
+      <button type="submit" className="ui-btn ui-btn-primary">
         Guardar preferencias
       </button>
       {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}

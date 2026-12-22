@@ -93,7 +93,7 @@ export function AddDebtForm({ year, month }: { year: number; month: number }) {
         options={DEBT_KINDS.map((option) => ({ value: option.value, label: option.label }))}
         onChange={(value) => setKind(value)}
       />
-      <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-white">
+      <button type="submit" className="ui-btn ui-btn-primary">
         Guardar
       </button>
       {msg ? <p className="sm:col-span-2 text-sm text-[var(--warn)]">{msg}</p> : null}

@@ -38,7 +38,7 @@ export function DisplayNameForm({ displayName }: { displayName: string }) {
         />
       </label>
       <p className="text-sm text-[var(--muted)]">Este nombre aparece en el saludo del inicio y en el menú.</p>
-      <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 text-white">
+      <button type="submit" className="ui-btn ui-btn-primary">
         Guardar nombre
       </button>
       {msg ? <p className="text-sm text-[var(--muted)]">{msg}</p> : null}
