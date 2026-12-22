@@ -25,7 +25,7 @@ export const BOWL_DRAWING_MAX = 600_000;
 export const BOWL_SCALE_MIN = 0.7;
 export const BOWL_SCALE_MAX = 1.4;
 export const PET_DRAWING_MAX = 280_000;
-export const PET_SCALE_MIN = 0.42;
+export const PET_SCALE_MIN = 0.1;
 export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
 

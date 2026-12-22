@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { savePetPrefs } from "@/lib/pet";
 
 const links = [
   { href: "/", label: "Dashboard", icon: "home" },
@@ -91,6 +92,8 @@ export function navHiddenSnapshot() {
 function saveNavHidden(hidden: boolean) {
   window.localStorage.setItem(NAV_HIDDEN_KEY, hidden ? "1" : "0");
   window.dispatchEvent(new Event(NAV_EVENT));
+  // Por defecto, ocultar/mostrar la mascota junto con el menú.
+  savePetPrefs(hidden ? { visible: false, minimized: false } : { visible: true });
 }
 
 export function AppNav({ userName }: { userName?: string }) {
@@ -132,8 +135,8 @@ export function AppNav({ userName }: { userName?: string }) {
         <button
           type="button"
           onClick={() => saveNavHidden(false)}
-          aria-label="Mostrar menú"
-          title="Mostrar menú"
+          aria-label="Mostrar menú y mascota"
+          title="Mostrar menú y mascota"
           className="fixed bottom-28 right-3 z-40 rounded-full bg-[var(--panel)]/95 p-2 text-[var(--ink)] shadow-lg ring-1 ring-white/10"
         >
           <NavIcon name="eye" />
@@ -165,8 +168,8 @@ export function AppNav({ userName }: { userName?: string }) {
             <button
               type="button"
               onClick={() => saveNavHidden(true)}
-              aria-label="Ocultar"
-              title="Ocultar"
+              aria-label="Ocultar menú y mascota"
+              title="Ocultar menú y mascota"
               className="flex min-h-12 shrink-0 items-center justify-center rounded-xl px-3 text-[var(--muted)] hover:bg-[var(--chip)]"
             >
               <NavIcon name="eye" />
