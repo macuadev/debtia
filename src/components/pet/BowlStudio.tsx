@@ -431,12 +431,12 @@ export function BowlStudio({ look, onChange }: { look: BowlLook; onChange: (patc
   };
 
   const canvasBlock = (
-    <div className={fullscreen ? "flex min-h-[42vh] flex-1 flex-col" : "mx-auto w-full max-w-lg"}>
+    <div className={fullscreen ? "mx-auto w-full max-w-2xl shrink-0" : "mx-auto w-full max-w-lg"}>
       <canvas
         ref={canvasRef}
         className={
           fullscreen
-            ? "aspect-[4/3] max-h-[min(58vh,520px)] min-h-[42vh] w-full flex-1 cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
+            ? "aspect-[4/3] max-h-[min(52vh,480px)] w-full cursor-grab touch-none rounded-2xl bg-black/30 ring-1 ring-white/10"
             : "aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-black/20 ring-1 ring-white/10"
         }
         role="img"
