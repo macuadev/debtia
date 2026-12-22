@@ -25,6 +25,7 @@ export const BOWL_DRAWING_MAX = 600_000;
 export const BOWL_SCALE_MIN = 0.7;
 export const BOWL_SCALE_MAX = 1.4;
 export const PET_DRAWING_MAX = 280_000;
+export const PET_FACE_MAX = 220_000;
 export const PET_SCALE_MIN = 0.1;
 export const PET_SCALE_MAX = 1.15;
 export const PET_DUE_SOON_DAYS = 5;
@@ -131,6 +132,8 @@ export type PetLook = {
   zones?: PetZones;
   /** PNG data URL painted over the back. */
   drawing?: string;
+  /** Circular PNG portrait mapped onto the head in 3D. */
+  face?: string;
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
@@ -284,6 +287,11 @@ export function normalizePetDrawing(value: unknown) {
   return value.length > PET_DRAWING_MAX ? "" : value;
 }
 
+export function normalizePetFace(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("data:image/png;base64,")) return "";
+  return value.length > PET_FACE_MAX ? "" : value;
+}
+
 function parseLook(kind: PetKind, value: unknown): PetLook {
   const fallback = defaultLook(kind);
   if (!value || typeof value !== "object") return fallback;
@@ -298,6 +306,8 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   if (zones) look.zones = zones;
   const drawing = normalizePetDrawing(record.drawing);
   if (drawing) look.drawing = drawing;
+  const face = normalizePetFace(record.face);
+  if (face) look.face = face;
   return look;
 }
 
@@ -353,6 +363,10 @@ export function savePetLook(kind: PetKind, patch: Partial<PetLook>) {
     merged.drawing = current[kind].drawing;
   }
   if (patch.drawing === "") delete merged.drawing;
+  if (patch.face !== undefined && patch.face !== "" && !normalizePetFace(patch.face)) {
+    merged.face = current[kind].face;
+  }
+  if (patch.face === "") delete merged.face;
   const nextLook = parseLook(kind, merged);
   const next: PetLooks = { ...current, [kind]: nextLook };
   window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));
