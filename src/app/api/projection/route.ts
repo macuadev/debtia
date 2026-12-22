@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { getStore } from "@/lib/store";
+import { previousYearMonth } from "@/lib/month-selection";
 import { z } from "zod";
 
 const loanSchema = z.object({
@@ -34,7 +35,8 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
   try {
-    const current = await getStore().getProjection();
+    const base = previousYearMonth(parsed.data.targetYear, parsed.data.targetMonth);
+    const current = await getStore().getProjection(base);
     if (!current.projection.canShowNextMonth) {
       return NextResponse.json(
         { error: "El mes actual tiene que quedar en saldo cero antes de proyectar el siguiente." },

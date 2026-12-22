@@ -554,17 +554,29 @@ export function projectNextMonth(input: {
   history?: HistorySpend[];
   horizon?: number;
   now?: Date;
+  preview?: boolean;
 }): MonthProjection {
   const now = input.now ?? new Date();
   const current = input.currentMonth
     ? { year: input.currentMonth.year, month: input.currentMonth.month }
     : currentYearMonth(now);
   const target = nextYearMonth(current.year, current.month);
-  const items = input.currentItems;
-  const currentStillToPay = items.reduce((sum, item) => sum + Math.max(0, money(item.remaining_amount)), 0);
-  const balance = currentMonthBalance(input.currentMonth, items);
-  const ready = canShowNextMonth(input.currentMonth, items);
-  const currentMonthPaid = ready;
+  const sourceItems = input.currentItems;
+  const items = input.preview
+    ? sourceItems.map((item) => {
+        const monthly = money(item.monthly_amount);
+        const paid = Math.max(money(item.paid_amount), monthly);
+        return {
+          ...item,
+          paid_amount: paid,
+          remaining_amount: Math.max(0, monthly - paid),
+        };
+      })
+    : sourceItems;
+  const currentStillToPay = sourceItems.reduce((sum, item) => sum + Math.max(0, money(item.remaining_amount)), 0);
+  const balance = currentMonthBalance(input.currentMonth, sourceItems);
+  const ready = input.preview ? items.length > 0 : canShowNextMonth(input.currentMonth, sourceItems);
+  const currentMonthPaid = canShowNextMonth(input.currentMonth, sourceItems);
 
   const projected: ProjectedItem[] = [];
   if (ready) for (const item of items) {
@@ -664,7 +676,7 @@ export function projectNextMonth(input: {
     items: projected,
     decemberContext: current.month === 12,
     currentMonthBalance: balance,
-    canShowNextMonth: ready,
+    canShowNextMonth: currentMonthPaid,
     outlook,
     cashPlan: ready
       ? buildCashPlan(
