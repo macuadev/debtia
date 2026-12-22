@@ -372,7 +372,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
               ref={saveRef}
               type="submit"
               disabled={locked}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-white disabled:opacity-50"
+              className="ui-btn ui-btn-primary disabled:opacity-50"
             >
               {saving ? "Guardando…" : "Guardar"}
             </button>

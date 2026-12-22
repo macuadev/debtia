@@ -85,7 +85,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl bg-[var(--accent)] px-4 py-3 font-medium text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary w-full"
         >
           {loading ? "Esperá…" : mode === "login" ? "Entrar" : "Crear cuenta"}
         </button>

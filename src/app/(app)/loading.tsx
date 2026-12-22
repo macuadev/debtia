@@ -1,6 +1,10 @@
 export default function AppLoading() {
   return (
-    <div className="animate-pulse space-y-8" aria-busy="true" aria-label="Cargando">
+    <div className="space-y-8" aria-busy="true" aria-label="Cargando">
+      <div className="flex items-center gap-3 text-sm text-[var(--muted)]">
+        <span className="ui-loader" aria-hidden="true" />
+        Cargando
+      </div>
       <section className="space-y-3">
         <div className="h-3 w-20 rounded bg-[var(--chip)]" />
         <div className="h-10 w-56 max-w-full rounded-lg bg-[var(--chip)]" />

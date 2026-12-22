@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Switch } from "@/components/ui/Switch";
 import { BowlStudio } from "@/components/pet/BowlStudio";
 import { PetMascot } from "@/components/pet/PetMascot";
 import { PetPhotoImport } from "@/components/pet/PetPhotoImport";
@@ -136,7 +137,7 @@ function PetNameForm({ kind, petName }: { kind: PetKind; petName: string }) {
             aria-label={`Nombre de ${label}`}
             onChange={(event) => setDraftName(event.target.value)}
           />
-          <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white">
+          <button type="submit" className="ui-btn ui-btn-primary text-sm">
             Guardar nombre
           </button>
         </span>
@@ -362,7 +363,7 @@ export function PetSettings() {
                 aria-label="Nombre o letras del platito"
                 onChange={(event) => setBowlNameDraft(event.target.value)}
               />
-              <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm text-white">
+              <button type="submit" className="ui-btn ui-btn-primary text-sm">
                 Escribir
               </button>
             </span>
@@ -370,23 +371,17 @@ export function PetSettings() {
         </form>
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={prefs.visible}
-          onChange={(e) => savePetPrefs({ visible: e.target.checked })}
-        />
-        Mostrar mascota
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={prefs.minimized}
-          disabled={!prefs.visible}
-          onChange={(e) => savePetPrefs({ minimized: e.target.checked })}
-        />
-        Minimizar mascota
-      </label>
+      <Switch
+        checked={prefs.visible}
+        onChange={(checked) => savePetPrefs({ visible: checked })}
+        label="Mostrar mascota"
+      />
+      <Switch
+        checked={prefs.minimized}
+        disabled={!prefs.visible}
+        onChange={(checked) => savePetPrefs({ minimized: checked })}
+        label="Minimizar mascota"
+      />
       {status ? (
         <p className="text-sm text-[var(--muted)]">{petStatusLabel(status, petName)}</p>
       ) : null}
