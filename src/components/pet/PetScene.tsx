@@ -6,8 +6,9 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   DEFAULT_BOWL_LOOK,
   DEFAULT_PET_LOOKS,
+  dogModel,
+  dogScale,
   type BowlLook,
-  type CatStyle,
   type DogBreed,
   type PetKind,
   type PetLook,
@@ -68,14 +69,6 @@ const PREVIEW_REEL: { clip: ClipName; overlay: Overlay; facing: Drive["facing"];
   { clip: "idle", overlay: "getup", facing: "right", ms: 1200 },
 ];
 
-const STYLE_TINT: Record<CatStyle, string | null> = {
-  clasico: null,
-  atigrado: "#d7b48a",
-  esmoquin: "#4a433e",
-  siames: "#f3eadc",
-  carey: "#e0a066",
-  esponjoso: "#f6e2cc",
-};
 
 const FACE_YAW = { left: 0, right: Math.PI, user: Math.PI / 2 } as const;
 
@@ -162,7 +155,7 @@ function placeModel(root: THREE.Object3D) {
 }
 
 function modelUrl(kind: PetKind, breed: DogBreed) {
-  if (kind === "dog") return `/pets/models/dog-${breed}.glb`;
+  if (kind === "dog") return `/pets/models/dog-${dogModel(breed)}.glb`;
   if (kind === "bunny") return "/pets/models/rabbit.glb";
   return "/pets/models/cat.glb";
 }
@@ -266,9 +259,8 @@ if (uPattern > 0.5) {
 }
 
 function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boolean, zones: PetZoneLayer) {
-  const styleTint = kind === "cat" ? STYLE_TINT[look.catStyle] : null;
   const customFur = look.fur.toLowerCase() !== DEFAULT_PET_LOOKS[kind].fur.toLowerCase();
-  const tint = dead ? "#8d8680" : (styleTint ?? (customFur ? look.fur : "#ffffff"));
+  const tint = dead ? "#8d8680" : customFur || (kind === "cat" && look.catStyle !== "clasico") ? look.fur : "#ffffff";
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
@@ -281,7 +273,7 @@ function applyTint(root: THREE.Object3D, look: PetLook, kind: PetKind, dead: boo
       std.color.set(tint);
       if (dead) std.roughness = 1;
       if (!dead && look.pattern !== "liso" && !localBox.isEmpty()) {
-        paintPattern(std, look.pattern, localBox, kind === "dog" && look.dogBreed === "labrador");
+        paintPattern(std, look.pattern, localBox, kind === "dog" && dogModel(look.dogBreed) === "labrador");
       }
       zones.apply(mesh, std);
       return std;
@@ -621,6 +613,7 @@ export function PetScene(props: PetSceneProps) {
           mesh.receiveShadow = true;
         });
         placeModel(root);
+        if (kind === "dog") root.scale.multiplyScalar(dogScale(lookNow.dogBreed));
         applyTint(root, propsRef.current.look ?? DEFAULT_PET_LOOKS[kind], kind, propsRef.current.mood === "dead", zones);
         facing.add(root);
         const headBone = bone(root, "head") ?? bone(root, "Head");

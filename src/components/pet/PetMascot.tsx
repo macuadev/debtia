@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { DEFAULT_PET_LOOKS, type BowlLook, type CatStyle, type PetKind, type PetLook, type PetMood } from "@/lib/pet";
+import { CAT_STYLE_PORTRAITS, DEFAULT_PET_LOOKS, type BowlLook, type CatStyle, type PetKind, type PetLook, type PetMood } from "@/lib/pet";
 
 const PetScene = dynamic(() => import("./PetScene").then((mod) => mod.PetScene), { ssr: false });
 
@@ -52,7 +52,7 @@ const PLEAD_EYES: Record<string, Eyes> = {
 };
 
 function poseFor(kind: PetKind, look: PetLook, pleading: boolean): Pose {
-  const style = kind === "cat" && look.catStyle !== "clasico" ? `-${look.catStyle}` : "";
+  const style = kind === "cat" && CAT_STYLE_PORTRAITS.has(look.catStyle) ? `-${look.catStyle}` : "";
   const suffix = pleading ? "-plead" : "";
   const ratio = pleading
     ? (kind === "cat" ? CAT_PLEAD_RATIO[look.catStyle] : undefined) ?? PLEAD_RATIO[kind]
@@ -80,7 +80,7 @@ const BASE_LIGHTNESS: Record<PetKind, number> = { cat: 0.56, dog: 0.52, bunny: 0
 
 // The photos carry their own colors, so custom fur is approximated with a CSS filter.
 function furFilter(kind: PetKind, look: PetLook): string | undefined {
-  if (kind === "cat" && look.catStyle !== "clasico") return undefined;
+  if (kind === "cat" && CAT_STYLE_PORTRAITS.has(look.catStyle)) return undefined;
   if (look.fur.toLowerCase() === DEFAULT_PET_LOOKS[kind].fur.toLowerCase()) return undefined;
   const { h, s, l } = hexToHsl(look.fur);
   const brightness = Math.min(1.9, Math.max(0.3, l / BASE_LIGHTNESS[kind]));

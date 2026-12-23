@@ -21,6 +21,8 @@ import {
   DEFAULT_PET_LOOKS,
   FUR_SWATCHES,
   PET_DETAIL_MAX,
+  dogModel,
+  dogScale,
   type DogBreed,
   type PetKind,
   type PetLook,
@@ -70,7 +72,7 @@ type Stroke = {
 };
 
 function modelUrl(kind: PetKind, breed: DogBreed) {
-  if (kind === "dog") return `/pets/models/dog-${breed}.glb`;
+  if (kind === "dog") return `/pets/models/dog-${dogModel(breed)}.glb`;
   if (kind === "bunny") return "/pets/models/rabbit.glb";
   return "/pets/models/cat.glb";
 }
@@ -313,6 +315,7 @@ export function PetDetailStudio({
       if (cancelled || viewRef.current !== view) return;
       const root = gltf.scene;
       frameModel(root);
+      if (kind === "dog") root.scale.multiplyScalar(dogScale(lookRef.current.dogBreed));
       tintModel(root, lookRef.current, kind, zones);
       zones.update(lookRef.current, false);
       zones.previewDetail(paint);

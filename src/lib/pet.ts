@@ -6,6 +6,7 @@ export const PET_FEED_EVENT = "debtia:pet-feed";
 export const PET_KIND_EVENT = "debtia:pet-kind";
 export const PET_PREFS_EVENT = "debtia:pet-prefs";
 export const PET_APPEARANCE_EVENT = "debtia:pet-appearance";
+export const PET_STYLES_EVENT = "debtia:pet-styles";
 export const PET_NAMES_EVENT = "debtia:pet-names";
 export const PET_BOWL_EVENT = "debtia:pet-bowl";
 export const PET_SCALE_EVENT = "debtia:pet-scale";
@@ -13,6 +14,7 @@ export const PET_KIND_STORAGE_KEY = "debtia.petKind";
 export const PET_VISIBLE_STORAGE_KEY = "debtia.petVisible";
 export const PET_MINIMIZED_STORAGE_KEY = "debtia.petMinimized";
 export const PET_APPEARANCE_STORAGE_KEY = "debtia.petLook";
+export const PET_STYLES_STORAGE_KEY = "debtia.petStyles";
 export const PET_NAMES_STORAGE_KEY = "debtia.petNames";
 export const PET_BOWL_STORAGE_KEY = "debtia.petBowl";
 export const PET_SCALE_STORAGE_KEY = "debtia.petScale";
@@ -85,15 +87,35 @@ export type PetPrefs = {
 };
 
 export const CAT_STYLES = [
-  { id: "clasico", label: "Clásico" },
-  { id: "atigrado", label: "Atigrado" },
-  { id: "esmoquin", label: "Esmoquin" },
-  { id: "siames", label: "Siamés" },
-  { id: "carey", label: "Carey" },
-  { id: "esponjoso", label: "Esponjoso" },
+  { id: "clasico", label: "Clásico", fur: "#e39a55", pattern: "liso", portrait: true },
+  { id: "atigrado", label: "Atigrado", fur: "#d7b48a", pattern: "rayas", portrait: true },
+  { id: "esmoquin", label: "Esmoquin", fur: "#4a433e", pattern: "bicolor", portrait: true },
+  { id: "siames", label: "Siamés", fur: "#f3eadc", pattern: "liso", portrait: true },
+  { id: "carey", label: "Carey", fur: "#e0a066", pattern: "carey", portrait: true },
+  { id: "esponjoso", label: "Esponjoso", fur: "#f6e2cc", pattern: "liso", portrait: true },
+  { id: "negro", label: "Negro", fur: "#2f2c2a", pattern: "liso", portrait: false },
+  { id: "blanco", label: "Blanco", fur: "#f4f1ec", pattern: "liso", portrait: false },
+  { id: "gris", label: "Gris", fur: "#8d9298", pattern: "liso", portrait: false },
+  { id: "crema", label: "Crema", fur: "#e7d3b0", pattern: "liso", portrait: false },
+  { id: "chocolate", label: "Chocolate", fur: "#6b4332", pattern: "liso", portrait: false },
+  { id: "canela", label: "Canela", fur: "#c4844c", pattern: "liso", portrait: false },
+  { id: "azul", label: "Azul ruso", fur: "#7f8b99", pattern: "liso", portrait: false },
+  { id: "lila", label: "Lila", fur: "#b7a3c9", pattern: "liso", portrait: false },
+  { id: "humo", label: "Humo", fur: "#6f6762", pattern: "manchas", portrait: false },
+  { id: "nieve", label: "Nieve", fur: "#f7f4ef", pattern: "bicolor", portrait: false },
+  { id: "rayado", label: "Rayado", fur: "#c9844a", pattern: "rayas", portrait: false },
+  { id: "manchado", label: "Manchado", fur: "#d8c2a4", pattern: "manchas", portrait: false },
+  { id: "tricolor", label: "Tricolor", fur: "#f0e2cc", pattern: "tricolor", portrait: false },
+  { id: "puntos", label: "Con puntos", fur: "#e7d3b0", pattern: "puntos", portrait: false },
+  { id: "carbon", label: "Carbón", fur: "#3a3532", pattern: "liso", portrait: false },
+  { id: "miel", label: "Miel", fur: "#e0b15a", pattern: "liso", portrait: false },
 ] as const;
 
 export type CatStyle = (typeof CAT_STYLES)[number]["id"];
+
+export const CAT_STYLE_PORTRAITS = new Set<string>(
+  CAT_STYLES.filter((style) => style.portrait && style.id !== "clasico").map((style) => style.id),
+);
 
 export const PET_PATTERNS = [
   { id: "liso", label: "Liso" },
@@ -107,18 +129,39 @@ export const PET_PATTERNS = [
 
 export type PetPattern = (typeof PET_PATTERNS)[number]["id"];
 
+export const DOG_MODELS = ["labrador", "golden", "salchicha"] as const;
+export type DogModel = (typeof DOG_MODELS)[number];
+
 export const DOG_BREEDS = [
-  { id: "labrador", label: "Labrador" },
-  { id: "golden", label: "Golden" },
-  { id: "salchicha", label: "Salchicha" },
+  { id: "labrador", label: "Labrador", model: "labrador", fur: "#c4844c", pattern: "liso", scale: 1 },
+  { id: "golden", label: "Golden", model: "golden", fur: "#e0b15a", pattern: "liso", scale: 1 },
+  { id: "salchicha", label: "Salchicha", model: "salchicha", fur: "#8a5a3b", pattern: "liso", scale: 0.86 },
+  { id: "beagle", label: "Beagle", model: "labrador", fur: "#d8c2a4", pattern: "tricolor", scale: 0.9 },
+  { id: "husky", label: "Husky", model: "labrador", fur: "#d9dde3", pattern: "bicolor", scale: 1.02 },
+  { id: "pastor", label: "Pastor alemán", model: "labrador", fur: "#c4844c", pattern: "manchas", scale: 1.06 },
+  { id: "border", label: "Border collie", model: "labrador", fur: "#f4f1ec", pattern: "bicolor", scale: 0.96 },
+  { id: "dalmata", label: "Dálmata", model: "labrador", fur: "#f7f4ef", pattern: "puntos", scale: 1 },
+  { id: "rottweiler", label: "Rottweiler", model: "labrador", fur: "#3a3532", pattern: "manchas", scale: 1.08 },
+  { id: "corgi", label: "Corgi", model: "salchicha", fur: "#e0a066", pattern: "bicolor", scale: 0.78 },
+  { id: "pug", label: "Pug", model: "labrador", fur: "#e7d3b0", pattern: "liso", scale: 0.72 },
+  { id: "chihuahua", label: "Chihuahua", model: "salchicha", fur: "#e7d3b0", pattern: "liso", scale: 0.62 },
+  { id: "caniche", label: "Caniche", model: "golden", fur: "#f4f1ec", pattern: "liso", scale: 0.84 },
+  { id: "shiba", label: "Shiba", model: "labrador", fur: "#e0a066", pattern: "bicolor", scale: 0.88 },
+  { id: "boxer", label: "Bóxer", model: "labrador", fur: "#c4844c", pattern: "bicolor", scale: 1.04 },
+  { id: "doberman", label: "Dóberman", model: "labrador", fur: "#2f2c2a", pattern: "manchas", scale: 1.05 },
+  { id: "sanbernardo", label: "San Bernardo", model: "golden", fur: "#e7d3b0", pattern: "manchas", scale: 1.12 },
+  { id: "bulldog", label: "Bulldog", model: "labrador", fur: "#f0e2cc", pattern: "manchas", scale: 0.8 },
 ] as const;
 
 export type DogBreed = (typeof DOG_BREEDS)[number]["id"];
 
 export const PET_ZONES = [
-  { id: "back", label: "Espalda" },
-  { id: "ears", label: "Orejas" },
   { id: "paws", label: "Patas" },
+  { id: "ears", label: "Orejas" },
+  { id: "back", label: "Espalda" },
+  { id: "head", label: "Cabeza" },
+  { id: "tail", label: "Cola" },
+  { id: "body", label: "Cuerpo" },
 ] as const;
 
 export type PetZone = (typeof PET_ZONES)[number]["id"];
@@ -137,6 +180,8 @@ export type PetLook = {
   face?: string;
   /** PNG data URL of freehand detail paint in the model UV atlas. */
   detail?: string;
+  /** 2 means fur already stores the coat color of a named cat style. */
+  coat?: number;
 };
 
 export type PetLooks = Record<PetKind, PetLook>;
@@ -259,6 +304,36 @@ export function isDogBreed(value: string | null | undefined): value is DogBreed 
   return DOG_BREEDS.some((breed) => breed.id === value);
 }
 
+export function getCatStyle(id: CatStyle) {
+  return CAT_STYLES.find((style) => style.id === id) ?? CAT_STYLES[0];
+}
+
+export function getDogBreed(id: DogBreed) {
+  return DOG_BREEDS.find((breed) => breed.id === id) ?? DOG_BREEDS[0];
+}
+
+export function dogModel(breed: DogBreed): DogModel {
+  return getDogBreed(breed).model;
+}
+
+export function dogScale(breed: DogBreed) {
+  return getDogBreed(breed).scale;
+}
+
+export function lookFromCatStyle(id: CatStyle): Partial<PetLook> {
+  const style = getCatStyle(id);
+  return { catStyle: style.id, fur: style.fur, pattern: style.pattern, zones: emptyZones() };
+}
+
+export function lookFromDogBreed(id: DogBreed): Partial<PetLook> {
+  const breed = getDogBreed(id);
+  return { dogBreed: breed.id, fur: breed.fur, pattern: breed.pattern, zones: emptyZones() };
+}
+
+function emptyZones(): PetZones {
+  return { paws: "", ears: "", back: "", head: "", tail: "", body: "" };
+}
+
 export function normalizeHex(value: string | null | undefined, fallback: string): string {
   if (!value) return fallback;
   const raw = value.trim();
@@ -304,11 +379,19 @@ function parseLook(kind: PetKind, value: unknown): PetLook {
   const fallback = defaultLook(kind);
   if (!value || typeof value !== "object") return fallback;
   const record = value as Partial<PetLook>;
+  const catStyle = isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle;
+  let fur = normalizeHex(record.fur, fallback.fur);
+  const coat = record.coat === 2 ? 2 : undefined;
+  // Older saves kept the default orange fur and painted named cat styles with a fixed tint.
+  if (kind === "cat" && coat !== 2 && catStyle !== "clasico" && fur === fallback.fur) {
+    fur = getCatStyle(catStyle).fur;
+  }
   const look: PetLook = {
-    fur: normalizeHex(record.fur, fallback.fur),
-    catStyle: isCatStyle(record.catStyle) ? record.catStyle : fallback.catStyle,
+    fur,
+    catStyle,
     pattern: isPetPattern(record.pattern) ? record.pattern : fallback.pattern,
     dogBreed: isDogBreed(record.dogBreed) ? record.dogBreed : fallback.dogBreed,
+    coat: 2,
   };
   const zones = parseZones(record.zones);
   if (zones) look.zones = zones;
@@ -381,10 +464,93 @@ export function savePetLook(kind: PetKind, patch: Partial<PetLook>) {
     merged.detail = current[kind].detail;
   }
   if (patch.detail === "") delete merged.detail;
-  const nextLook = parseLook(kind, merged);
+  const nextLook = parseLook(kind, { ...merged, coat: 2 });
   const next: PetLooks = { ...current, [kind]: nextLook };
   window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent<PetLooks>(PET_APPEARANCE_EVENT, { detail: next }));
+}
+
+export type SavedPetStyle = {
+  id: string;
+  label: string;
+  look: PetLook;
+};
+
+type SavedPetStyles = Record<PetKind, SavedPetStyle[]>;
+
+function emptyStyles(): SavedPetStyles {
+  return { cat: [], dog: [], bunny: [] };
+}
+
+function styleLook(kind: PetKind, look: PetLook): PetLook {
+  const parsed = parseLook(kind, {
+    fur: look.fur,
+    catStyle: look.catStyle,
+    pattern: look.pattern,
+    dogBreed: look.dogBreed,
+    zones: look.zones,
+    coat: 2,
+  });
+  return parsed;
+}
+
+export function readPetStyles(): SavedPetStyles {
+  const styles = emptyStyles();
+  if (typeof window === "undefined") return styles;
+  try {
+    const raw = window.localStorage.getItem(PET_STYLES_STORAGE_KEY);
+    if (!raw) return styles;
+    const parsed = JSON.parse(raw) as Partial<Record<PetKind, unknown>>;
+    for (const kind of ["cat", "dog", "bunny"] as PetKind[]) {
+      const list = parsed[kind];
+      if (!Array.isArray(list)) continue;
+      styles[kind] = list.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const record = item as Partial<SavedPetStyle>;
+        const label = String(record.label ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+        if (!record.id || !label || !record.look) return [];
+        return [{ id: String(record.id).slice(0, 40), label, look: styleLook(kind, record.look) }];
+      });
+    }
+    return styles;
+  } catch {
+    return styles;
+  }
+}
+
+export function petStylesSnapshot() {
+  return JSON.stringify(readPetStyles());
+}
+
+export function defaultPetStylesSnapshot() {
+  return JSON.stringify(emptyStyles());
+}
+
+function writePetStyles(styles: SavedPetStyles) {
+  window.localStorage.setItem(PET_STYLES_STORAGE_KEY, JSON.stringify(styles));
+  window.dispatchEvent(new CustomEvent(PET_STYLES_EVENT));
+}
+
+export function savePetStyle(kind: PetKind, label: string, look: PetLook) {
+  if (typeof window === "undefined") return;
+  const name = label.replace(/\s+/g, " ").trim().slice(0, 24);
+  if (!name) return;
+  const styles = readPetStyles();
+  const id = `custom-${Date.now()}`;
+  styles[kind] = [...styles[kind], { id, label: name, look: styleLook(kind, look) }].slice(-16);
+  writePetStyles(styles);
+}
+
+export function resetPetLooks() {
+  if (typeof window === "undefined") return;
+  const next: PetLooks = {
+    cat: defaultLook("cat"),
+    dog: defaultLook("dog"),
+    bunny: defaultLook("bunny"),
+  };
+  window.localStorage.setItem(PET_APPEARANCE_STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent<PetLooks>(PET_APPEARANCE_EVENT, { detail: next }));
+  writePetStyles(emptyStyles());
 }
 
 export function isPetKind(value: string | null | undefined): value is PetKind {
