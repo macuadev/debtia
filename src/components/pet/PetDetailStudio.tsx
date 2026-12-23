@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
 import { createPetZones, type PetZoneLayer } from "@/components/pet/pet-zones";
 import {
   PET_DETAIL_BRUSH,
@@ -34,7 +35,7 @@ const PAINT_SWATCHES = [
 const DIST_MIN = 0.16;
 const DIST_MAX = 2.4;
 const BRUSH_MIN = 4;
-const BRUSH_MAX = 64;
+const BRUSH_MAX = 320;
 
 type Mode = "hand" | "paint" | "erase";
 type Sheet = "none" | "tools" | "colors";
@@ -46,8 +47,13 @@ type View = {
   root: THREE.Object3D | null;
   zones: PetZoneLayer;
   paint: HTMLCanvasElement;
+  paintCtx: CanvasRenderingContext2D | null;
+  canvasRect: DOMRect | null;
   texture: THREE.CanvasTexture;
   meshes: THREE.Mesh[];
+  pickMeshes: THREE.Mesh[];
+  raycaster: THREE.Raycaster;
+  pointer: THREE.Vector2;
   target: THREE.Vector3;
   yaw: number;
   pitch: number;
@@ -95,18 +101,44 @@ function paintMeshes(root: THREE.Object3D) {
 }
 
 function hitPoint(view: View, canvas: HTMLCanvasElement, clientX: number, clientY: number): DetailPoint | null {
-  if (!view.root || view.meshes.length === 0) return null;
-  const rect = canvas.getBoundingClientRect();
-  const pointer = new THREE.Vector2(
+  if (!view.root || view.pickMeshes.length === 0) return null;
+  const rect = view.canvasRect ?? canvas.getBoundingClientRect();
+  view.canvasRect = rect;
+  view.pointer.set(
     ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
     1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2,
   );
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(pointer, view.camera);
-  view.root.updateMatrixWorld(true);
-  const hit = raycaster.intersectObjects(view.meshes, false)[0];
+  view.raycaster.setFromCamera(view.pointer, view.camera);
+  const hit = view.raycaster.intersectObjects(view.pickMeshes, false)[0];
   if (!hit?.uv) return null;
   return uvToDetailPoint(hit.uv);
+}
+
+/** Bake the posed skin once and index it. Live skinned picking re-skins ~63k triangles on every sample. */
+function bakePickMeshes(meshes: THREE.Mesh[]) {
+  const vertex = new THREE.Vector3();
+  return meshes.map((mesh) => {
+    const skinned = mesh as THREE.SkinnedMesh;
+    mesh.updateMatrixWorld(true);
+    const geometry = mesh.geometry.clone();
+    if (skinned.isSkinnedMesh) {
+      skinned.skeleton.update();
+      const position = geometry.getAttribute("position");
+      for (let i = 0; i < position.count; i++) {
+        skinned.getVertexPosition(i, vertex);
+        position.setXYZ(i, vertex.x, vertex.y, vertex.z);
+      }
+      position.needsUpdate = true;
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    geometry.boundsTree = new MeshBVH(geometry);
+    const pick = new THREE.Mesh(geometry, mesh.material);
+    pick.raycast = acceleratedRaycast;
+    pick.matrixAutoUpdate = false;
+    pick.matrixWorld.copy(mesh.matrixWorld);
+    return pick;
+  });
 }
 
 function syncTexture(view: View) {
@@ -249,8 +281,13 @@ export function PetDetailStudio({
       root: null,
       zones,
       paint,
+      paintCtx: paint.getContext("2d", { willReadFrequently: false }),
+      canvasRect: null,
       texture,
       meshes: [],
+      pickMeshes: [],
+      raycaster: Object.assign(new THREE.Raycaster(), { firstHitOnly: true }),
+      pointer: new THREE.Vector2(),
       target: new THREE.Vector3(0, 0.38, 0),
       yaw: 0.55,
       pitch: 0.12,
@@ -265,6 +302,7 @@ export function PetDetailStudio({
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
+      view.canvasRect = null;
       render(view);
     });
     observer.observe(canvas);
@@ -281,6 +319,7 @@ export function PetDetailStudio({
       scene.add(root);
       view.root = root;
       view.meshes = paintMeshes(root);
+      view.pickMeshes = bakePickMeshes(view.meshes);
       const box = new THREE.Box3().setFromObject(root);
       const sphere = box.getBoundingSphere(new THREE.Sphere());
       view.target.copy(sphere.center);
@@ -309,6 +348,10 @@ export function PetDetailStudio({
       if (paintFrame.current) window.cancelAnimationFrame(paintFrame.current);
       paintFrame.current = 0;
       observer.disconnect();
+      for (const mesh of view.pickMeshes) {
+        mesh.geometry.boundsTree = undefined;
+        mesh.geometry.dispose();
+      }
       zones.dispose();
       texture.dispose();
       renderer.dispose();
@@ -335,7 +378,7 @@ export function PetDetailStudio({
       stroke.last = null;
       return;
     }
-    const ctx = view.paint.getContext("2d");
+    const ctx = view.paintCtx;
     if (!ctx) return;
     const erase = modeRef.current === "erase";
     connectDetailStroke(ctx, stroke.last, point, {
@@ -407,6 +450,7 @@ export function PetDetailStudio({
     const view = viewRef.current;
     if (!view) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    view.canvasRect = canvas.getBoundingClientRect();
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -624,7 +668,10 @@ export function PetDetailStudio({
             <span
               aria-hidden
               className="rounded-full bg-[var(--ink)]"
-              style={{ width: Math.max(8, brush / 2), height: Math.max(8, brush / 2) }}
+              style={{
+                width: Math.min(28, Math.max(8, brush / 8)),
+                height: Math.min(28, Math.max(8, brush / 8)),
+              }}
             />
           </div>
         </div>
