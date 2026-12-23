@@ -75,6 +75,7 @@ export function PetZonePainter({
   const [tool, setTool] = useState<Tool>("draw");
   const [paintColor, setPaintColor] = useState("#c4455a");
   const [tooBig, setTooBig] = useState(false);
+  const [part, setPart] = useState<PetZone | null>(null);
 
   useEffect(() => {
     if (tooBig) notices.warning("El dibujo es demasiado grande para guardarlo. Borrá una parte.");
@@ -193,56 +194,72 @@ export function PetZonePainter({
       <div className={mode === "pattern" ? "space-y-3" : "hidden"}>
       <div>
         <p className="text-sm text-[var(--ink)]">Zonas del cuerpo</p>
-        <p className="text-xs text-[var(--muted)]">Pintá la espalda, las orejas y las patas de otro color, o dibujale el lomo.</p>
+        <p className="text-xs text-[var(--muted)]">Elegí una parte y después el color. También podés dibujarle el lomo.</p>
       </div>
 
-      {PET_ZONES.map((zone) => {
-        const value = look.zones?.[zone.id];
-        return (
-          <div key={zone.id}>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-sm text-[var(--muted)]">{zone.label}</p>
-              <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                Personalizado
-                <input
-                  type="color"
-                  value={value ?? look.fur}
-                  aria-label={`${zone.label} personalizado`}
-                  onChange={(event) => setZone(zone.id, event.target.value)}
-                  className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Color de ${zone.label}`}>
-              <button
-                type="button"
-                aria-pressed={!value}
-                onClick={() => setZone(zone.id, undefined)}
-                className={`rounded-full px-3 py-1.5 text-sm ${
-                  value ? "bg-[var(--chip)] text-[var(--ink)]" : "bg-[var(--accent)] text-white"
-                }`}
-              >
-                Usar pelaje
-              </button>
-              {FUR_SWATCHES.map((swatch) => {
-                const selected = swatch.value === value;
-                return (
-                  <button
-                    key={swatch.id}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={swatch.label}
-                    title={swatch.label}
-                    onClick={() => setZone(zone.id, swatch.value)}
-                    className={`h-8 w-8 rounded-full ring-2 ${selected ? "ring-[var(--ok)]" : "ring-white/15"}`}
-                    style={{ background: swatch.value }}
-                  />
-                );
-              })}
-            </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Partes del cuerpo">
+        {PET_ZONES.map((zone) => {
+          const selected = part === zone.id;
+          return (
+            <button
+              key={zone.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setPart(zone.id)}
+              className={`rounded-full px-3 py-1.5 text-sm ${
+                selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
+              }`}
+            >
+              {zone.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {part ? (
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm text-[var(--muted)]">Color de {PET_ZONES.find((zone) => zone.id === part)?.label}</p>
+            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              Personalizado
+              <input
+                type="color"
+                value={look.zones?.[part] ?? look.fur}
+                aria-label={`${PET_ZONES.find((zone) => zone.id === part)?.label} personalizado`}
+                onChange={(event) => setZone(part, event.target.value)}
+                className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+              />
+            </label>
           </div>
-        );
-      })}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Color de ${PET_ZONES.find((zone) => zone.id === part)?.label}`}>
+            <button
+              type="button"
+              aria-pressed={!look.zones?.[part]}
+              onClick={() => setZone(part, undefined)}
+              className={`rounded-full px-3 py-1.5 text-sm ${
+                look.zones?.[part] ? "bg-[var(--chip)] text-[var(--ink)]" : "bg-[var(--accent)] text-white"
+              }`}
+            >
+              Usar pelaje
+            </button>
+            {FUR_SWATCHES.map((swatch) => {
+              const selected = swatch.value === look.zones?.[part];
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={swatch.label}
+                  title={swatch.label}
+                  onClick={() => setZone(part, swatch.value)}
+                  className={`h-8 w-8 rounded-full ring-2 ${selected ? "ring-[var(--ok)]" : "ring-white/15"}`}
+                  style={{ background: swatch.value }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <p className="text-sm text-[var(--muted)]">
         Dibujo en el lomo, visto desde arriba. La línea punteada es la columna y la mitad de abajo es el costado que se ve

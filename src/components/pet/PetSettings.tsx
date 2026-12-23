@@ -24,11 +24,18 @@ import {
   PET_OPTIONS,
   PET_PREFS_EVENT,
   PET_SCALE_EVENT,
+  PET_STYLES_EVENT,
   bowlLookSnapshot,
   defaultBowlLookSnapshot,
   defaultPetLooksSnapshot,
   defaultPetNamesSnapshot,
   defaultPetScaleSnapshot,
+  defaultPetStylesSnapshot,
+  lookFromCatStyle,
+  lookFromDogBreed,
+  petStylesSnapshot,
+  resetPetLooks,
+  savePetStyle,
   getPetOption,
   petLooksSnapshot,
   petNamesSnapshot,
@@ -43,12 +50,11 @@ import {
   savePetName,
   savePetPrefs,
   savePetScale,
-  type CatStyle,
-  type DogBreed,
   type PetKind,
   type PetPattern,
   type BowlLook,
   type PetLook,
+  type SavedPetStyle,
   type PetNames,
   type PetPrefs,
   type PetStatus,
@@ -74,6 +80,15 @@ function subscribeKind(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
   return () => {
     window.removeEventListener(PET_KIND_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeStyles(onStoreChange: () => void) {
+  window.addEventListener(PET_STYLES_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PET_STYLES_EVENT, onStoreChange);
     window.removeEventListener("storage", onStoreChange);
   };
 }
@@ -159,6 +174,9 @@ export function PetSettings() {
   const kind = useSyncExternalStore(subscribeKind, readStoredPetKind, () => DEFAULT_PET_KIND);
   const looksKey = useSyncExternalStore(subscribeLooks, petLooksSnapshot, defaultPetLooksSnapshot);
   const look = (JSON.parse(looksKey) as Record<PetKind, PetLook>)[kind];
+  const stylesKey = useSyncExternalStore(subscribeStyles, petStylesSnapshot, defaultPetStylesSnapshot);
+  const savedStyles = (JSON.parse(stylesKey) as Record<PetKind, SavedPetStyle[]>)[kind] ?? [];
+  const [styleName, setStyleName] = useState("");
   const namesKey = useSyncExternalStore(subscribeNames, petNamesSnapshot, defaultPetNamesSnapshot);
   const names = JSON.parse(namesKey) as PetNames;
   const petName = names[kind] ?? readPetNames()[kind];
@@ -229,16 +247,12 @@ export function PetSettings() {
           <p className="max-w-80 text-center text-xs text-[var(--muted)]">Arrastrá para girar. Doble toque lo vuelve al frente.</p>
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          {kind !== "cat" || look.catStyle === "clasico" ? (
-            <ColorPicker
-              label="Color de la mascota"
-              value={look.fur}
-              swatches={FUR_SWATCHES}
-              onChange={(fur) => savePetLook(kind, { fur })}
-            />
-          ) : (
-            <p className="text-sm text-[var(--muted)]">El color del pelaje se elige en el estilo Clásico.</p>
-          )}
+          <ColorPicker
+            label="Color de la mascota"
+            value={look.fur}
+            swatches={FUR_SWATCHES}
+            onChange={(fur) => savePetLook(kind, { fur, coat: 2 })}
+          />
           {kind === "cat" ? (
             <div>
               <p className="mb-2 text-sm text-[var(--muted)]">Estilo del gatito</p>
@@ -250,7 +264,7 @@ export function PetSettings() {
                       key={style.id}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => savePetLook(kind, { catStyle: style.id as CatStyle })}
+                      onClick={() => savePetLook(kind, lookFromCatStyle(style.id))}
                       className={`rounded-full px-3 py-1.5 text-sm ${
                         selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
                       }`}
@@ -273,7 +287,7 @@ export function PetSettings() {
                       key={breed.id}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => savePetLook(kind, { dogBreed: breed.id as DogBreed })}
+                      onClick={() => savePetLook(kind, lookFromDogBreed(breed.id))}
                       className={`rounded-full px-3 py-1.5 text-sm ${
                         selected ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--ink)]"
                       }`}
@@ -308,6 +322,60 @@ export function PetSettings() {
               </div>
             </div>
           ) : null}
+          {savedStyles.length ? (
+            <div>
+              <p className="mb-2 text-sm text-[var(--muted)]">Estilos guardados</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Estilos guardados">
+                {savedStyles.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => savePetLook(kind, style.look)}
+                    className="rounded-full bg-[var(--chip)] px-3 py-1.5 text-sm text-[var(--ink)]"
+                  >
+                    {style.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!styleName.trim()) return;
+              savePetStyle(kind, styleName, look);
+              setStyleName("");
+              notices.success("Estilo guardado");
+            }}
+          >
+            <label className="block text-sm text-[var(--muted)]">
+              Guardar estos colores como un estilo
+              <span className="mt-1 flex gap-2">
+                <input
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[var(--ink)]"
+                  value={styleName}
+                  maxLength={24}
+                  aria-label="Nombre del estilo"
+                  placeholder="Nombre del estilo"
+                  onChange={(event) => setStyleName(event.target.value)}
+                />
+                <button type="submit" className="ui-btn ui-btn-primary text-sm">
+                  Guardar estilo
+                </button>
+              </span>
+            </label>
+          </form>
+          <button
+            type="button"
+            className="ui-btn text-sm"
+            onClick={() => {
+              resetPetLooks();
+              notices.success("Todos los estilos volvieron a los valores de fábrica");
+            }}
+          >
+            Volver todo a los valores de fábrica
+          </button>
         </div>
       </div>
 
