@@ -574,6 +574,17 @@ export const supabaseStore = {
     };
   },
 
+  async deleteHistory() {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { count } = await admin.from("months").select("id", { count: "exact", head: true }).eq("user_id", uid);
+    for (const table of ["payments", "month_items", "months", "debts"] as const) {
+      const { error } = await admin.from(table).delete().eq("user_id", uid);
+      if (error) throw new Error(`No se pudo borrar ${table}: ${error.message}`);
+    }
+    return { ok: true, months: count ?? 0 };
+  },
+
   async deleteMonthItem(monthItemId: string) {
     const uid = await userId();
     const admin = createAdminClient();

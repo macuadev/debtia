@@ -6,21 +6,34 @@ const HOLD_MS = 3000;
 
 export function HoldDeleteDialog({
   name,
+  eyebrow = "Eliminar deuda",
+  description = "Esta línea se borra del mes. Mantené presionado Eliminar durante 3 segundos para confirmar.",
   busy,
   error,
   onCancel,
   onConfirm,
 }: {
   name: string;
+  eyebrow?: string;
+  description?: string;
   busy?: boolean;
   error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const [progress, setProgress] = useState(0);
+  const [seenError, setSeenError] = useState(error);
   const frame = useRef<number | null>(null);
   const started = useRef<number | null>(null);
   const done = useRef(false);
+
+  if (error !== seenError) {
+    setSeenError(error);
+    if (error) {
+      done.current = false;
+      setProgress(0);
+    }
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -33,12 +46,6 @@ export function HoldDeleteDialog({
   useEffect(() => {
     return () => stopHold();
   }, []);
-
-  useEffect(() => {
-    if (!error) return;
-    done.current = false;
-    setProgress(0);
-  }, [error]);
 
   function stopHold() {
     if (frame.current != null) cancelAnimationFrame(frame.current);
@@ -74,13 +81,12 @@ export function HoldDeleteDialog({
         aria-labelledby="hold-delete-title"
         className="w-full max-w-md rounded-3xl bg-[var(--panel)] p-6 shadow-2xl ring-1 ring-white/10"
       >
-        <p className="text-xs uppercase tracking-[0.16em] text-[var(--muted)]">Eliminar deuda</p>
+        <p className="text-xs uppercase tracking-[0.16em] text-[var(--muted)]">{eyebrow}</p>
         <h2 id="hold-delete-title" className="mt-2 font-[family-name:var(--font-display)] text-3xl text-[var(--ink)]">
           {name}
         </h2>
-        <p className="mt-3 text-sm text-[var(--muted)]">
-          Esta línea se borra del mes. Mantené presionado Eliminar durante 3 segundos para confirmar.
-        </p>
+        <p className="mt-3 text-sm text-[var(--muted)]">{description}</p>
+        {error ? <p className="mt-3 text-sm text-red-200">{error}</p> : null}
         <div className="mt-6 grid gap-2 sm:grid-cols-2">
           <button
             type="button"
