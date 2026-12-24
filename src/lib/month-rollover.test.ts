@@ -213,6 +213,108 @@ describe("rollingDebtPatches", () => {
     assert.equal(loan?.monthly_amount, 106_000);
   });
 
+  it("reabre febrero si enero todavía debe la tarjeta", () => {
+    const january = [
+      item({
+        id: "jan",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 2_000_000,
+        monthly_amount: 2_000_000,
+        paid_amount: 0,
+        remaining_amount: 2_000_000,
+      }),
+    ];
+    const february = [
+      item({
+        id: "feb",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 0,
+        monthly_amount: 0,
+        paid_amount: 0,
+        remaining_amount: 0,
+        next_month_balance: 0,
+        months_remaining: 0,
+      }),
+    ];
+    const [patch] = rollingDebtPatches(february, january);
+    assert.equal(patch.total_amount, 2_000_000);
+    assert.equal(patch.monthly_amount, 2_000_000);
+    assert.equal(patch.remaining_amount, 2_000_000);
+  });
+
+  it("al cambiar el pago, recalcula la cuota automática del mes siguiente", () => {
+    const january = [
+      item({
+        id: "jan",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 2_000_000,
+        monthly_amount: 2_000_000,
+        paid_amount: 0,
+        remaining_amount: 2_000_000,
+      }),
+    ];
+    const february = [
+      item({
+        id: "feb",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 1_500_000,
+        monthly_amount: 500_000,
+        paid_amount: 0,
+        remaining_amount: 500_000,
+      }),
+    ];
+    const [patch] = rollingDebtPatches(february, january, [], { refreshAutoCuota: true });
+    assert.equal(patch.total_amount, 2_000_000);
+    assert.equal(patch.monthly_amount, 2_000_000);
+  });
+
+  it("arrastra un pago parcial de enero a febrero y marzo", () => {
+    const january = [
+      item({
+        id: "jan",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 1_000_000,
+        monthly_amount: 1_000_000,
+        paid_amount: 500_000,
+        remaining_amount: 500_000,
+      }),
+    ];
+    const february = [
+      item({
+        id: "feb",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 1_000_000,
+        monthly_amount: 1_000_000,
+        paid_amount: 0,
+        remaining_amount: 1_000_000,
+      }),
+    ];
+    const [febPatch] = rollingDebtPatches(february, january);
+    assert.equal(febPatch.total_amount, 500_000);
+    const februaryUpdated = [{ ...february[0], ...febPatch }];
+    const march = [
+      item({
+        id: "mar",
+        name: "TC EJEMPLO",
+        kind: "card",
+        total_amount: 0,
+        monthly_amount: 0,
+        paid_amount: 0,
+        remaining_amount: 0,
+        months_remaining: 0,
+      }),
+    ];
+    const [marPatch] = rollingDebtPatches(march, februaryUpdated);
+    assert.equal(marPatch.total_amount, 500_000);
+    assert.equal(marPatch.monthly_amount, 500_000);
+  });
+
   it("no vuelve a crear una deuda que el usuario quitó de ese mes", () => {
     const previous = [
       item({

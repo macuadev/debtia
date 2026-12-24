@@ -171,7 +171,7 @@ export const localStore = {
     return { month: m, items, earnings };
   },
 
-  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
+  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean; assumePaid?: boolean }) {
     const db = await ensureDb();
     const current = ref ?? currentYearMonth();
     const target = nextYearMonth(current.year, current.month);
@@ -221,6 +221,7 @@ export const localStore = {
         plan,
         history,
         preview: options?.preview,
+        assumePaid: options?.assumePaid,
       }),
     };
   },
@@ -257,7 +258,7 @@ export const localStore = {
     return { spends, goals };
   },
 
-  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean }) {
+  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean; refreshAutoCuota?: boolean }) {
     const db = await ensureDb();
     const target = nextYearMonth(year, month);
     const existing = db.months.find((row) => row.year === target.year && row.month === target.month) ?? null;
@@ -268,7 +269,7 @@ export const localStore = {
       return { month: existing, items: existingItems, created: false };
     }
 
-    const projection = await this.getProjection({ year, month }, { preview: true });
+    const projection = await this.getProjection({ year, month }, { preview: true, assumePaid: false });
     const skips = existing
       ? db.month_debt_skips.filter((skip) => skip.month_id === existing.id)
       : [];
@@ -295,7 +296,9 @@ export const localStore = {
             })
           : []),
       ];
-      const patches = rollingDebtPatches(existingItems, projection.currentItems, projection.history);
+      const patches = rollingDebtPatches(existingItems, projection.currentItems, projection.history, {
+        refreshAutoCuota: options?.refreshAutoCuota,
+      });
       if (!missing.length && !patches.length) return { month: existing, items: existingItems, created: false };
       db.month_items.push(...missing);
       for (const patch of patches) {
@@ -399,11 +402,24 @@ export const localStore = {
     const month = db.months.find((row) => row.id === monthId);
     if (!month) return;
     const items = db.month_items.filter((item) => item.month_id === monthId);
+    if (!items.length) return;
     const unpaid = items.some(
       (item) => Number(item.remaining_amount) > 0 || Number(item.paid_amount) < Number(item.monthly_amount),
     );
-    if (!items.length || unpaid) return;
-    await this.ensureNextMonth(month.year, month.month);
+
+    let cursor = { year: month.year, month: month.month };
+    for (let step = 0; step < 36; step++) {
+      const next = nextYearMonth(cursor.year, cursor.month);
+      const fresh = await ensureDb();
+      const nextMonth = fresh.months.find((row) => row.year === next.year && row.month === next.month) ?? null;
+      const nextHasItems = Boolean(nextMonth && fresh.month_items.some((item) => item.month_id === nextMonth.id));
+      if (!nextHasItems) {
+        if (step === 0 && !unpaid) await this.ensureNextMonth(cursor.year, cursor.month);
+        return;
+      }
+      await this.ensureNextMonth(cursor.year, cursor.month, { preview: true, refreshAutoCuota: true });
+      cursor = next;
+    }
   },
 
   async saveProjectionPlan(plan: ProjectionPlan) {
@@ -681,6 +697,7 @@ export const localStore = {
     item.remaining_amount = Math.max(0, Number(item.monthly_amount) - target);
     refreshMonth(db, item.month_id);
     await saveDb(db);
+    await this.rollForwardIfPaid(item.month_id);
     return item;
   },
 

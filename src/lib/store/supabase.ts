@@ -151,7 +151,7 @@ export const supabaseStore = {
     };
   },
 
-  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
+  async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean; assumePaid?: boolean }) {
     const uid = await userId();
     const current = ref ?? currentYearMonth();
     const target = nextYearMonth(current.year, current.month);
@@ -215,6 +215,7 @@ export const supabaseStore = {
         plan,
         history,
         preview: options?.preview,
+        assumePaid: options?.assumePaid,
       }),
     };
   },
@@ -261,7 +262,7 @@ export const supabaseStore = {
     return { spends, goals };
   },
 
-  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean }) {
+  async ensureNextMonth(year: number, month: number, options?: { preview?: boolean; refreshAutoCuota?: boolean }) {
     const uid = await userId();
     const admin = createAdminClient();
     const target = nextYearMonth(year, month);
@@ -269,7 +270,7 @@ export const supabaseStore = {
     const source = await this.getMonthDetail(year, month);
     if (!source.items.length) return { ...existing, created: false };
 
-    const projection = await this.getProjection({ year, month }, { preview: true });
+    const projection = await this.getProjection({ year, month }, { preview: true, assumePaid: false });
     if (!projection.projection.items.length) return { ...existing, created: false };
     let monthRow = existing.month;
     if (!monthRow) {
@@ -309,7 +310,9 @@ export const supabaseStore = {
         : []),
     ];
     const patches = current.items.length
-      ? rollingDebtPatches(current.items, projection.currentItems, projection.history)
+      ? rollingDebtPatches(current.items, projection.currentItems, projection.history, {
+          refreshAutoCuota: options?.refreshAutoCuota,
+        })
       : [];
 
     if (missing.length) {
@@ -400,11 +403,22 @@ export const supabaseStore = {
     if (!month) return;
     const { data: items } = await admin.from("month_items").select("*").eq("month_id", monthId);
     const rows = (items || []) as MonthItem[];
+    if (!rows.length) return;
     const unpaid = rows.some(
       (item) => Number(item.remaining_amount) > 0 || Number(item.paid_amount) < Number(item.monthly_amount),
     );
-    if (!rows.length || unpaid) return;
-    await this.ensureNextMonth(month.year, month.month);
+
+    let cursor = { year: month.year as number, month: month.month as number };
+    for (let step = 0; step < 36; step++) {
+      const next = nextYearMonth(cursor.year, cursor.month);
+      const following = await this.getMonthDetail(next.year, next.month);
+      if (!following.items.length) {
+        if (step === 0 && !unpaid) await this.ensureNextMonth(cursor.year, cursor.month);
+        return;
+      }
+      await this.ensureNextMonth(cursor.year, cursor.month, { preview: true, refreshAutoCuota: true });
+      cursor = next;
+    }
   },
 
   async saveProjectionPlan(plan: ProjectionPlan) {
@@ -817,6 +831,7 @@ export const supabaseStore = {
       .select("*")
       .single();
     await refreshMonth(item.month_id, uid);
+    await this.rollForwardIfPaid(item.month_id);
     return updated as MonthItem;
   },
 

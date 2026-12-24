@@ -391,6 +391,31 @@ describe("projectNextMonth", () => {
     assert.equal(projection.outlook.horizonTotal, 1_000_000);
   });
 
+  it("si enero no pagó, febrero conserva los 2 millones adeudados", () => {
+    const projection = projectNextMonth({
+      currentMonth: month({ year: 2027, month: 1 }),
+      currentItems: [
+        item({
+          name: "TC EJEMPLO",
+          kind: "card",
+          total_amount: 2_000_000,
+          monthly_amount: 2_000_000,
+          paid_amount: 0,
+          remaining_amount: 2_000_000,
+          next_month_balance: 0,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 2),
+      preview: true,
+      assumePaid: false,
+    });
+    const card = projection.items.find((row) => row.name === "TC EJEMPLO");
+    assert.equal(card?.totalAmount, 2_000_000);
+    assert.equal(card?.monthlyAmount, 2_000_000);
+    assert.notEqual(card?.monthsRemaining, 0);
+  });
+
   it("deja la tarjeta con el saldo restante después de pagar este mes", () => {
     const projection = projectNextMonth({
       currentMonth: month(),
