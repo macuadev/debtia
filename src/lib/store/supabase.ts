@@ -3,6 +3,7 @@ import type {
   AppDatabase,
   DashboardSummary,
   Month,
+  MonthEarning,
   MonthItem,
   NotificationPrefs,
   ProjectionPlanRecord,
@@ -75,6 +76,11 @@ export const supabaseStore = {
     throwIfError(itemsRes.error, "No se pudieron leer las deudas del mes");
 
     const list = (itemsRes.data || []) as MonthItem[];
+    const earningsRes = m
+      ? await admin.from("month_earnings").select("amount").eq("month_id", m.id).eq("user_id", uid)
+      : { data: [] as Array<{ amount: number }>, error: null };
+    throwIfError(earningsRes.error, "No se pudieron leer las ganancias del mes");
+    const earnings = (earningsRes.data || []).reduce((sum, row) => sum + Math.max(0, Number(row.amount) || 0), 0);
     const cardsDebt = list
       .filter((i) => i.kind === "card")
       .reduce((s, i) => s + remainingTotalDebt(i), 0);
@@ -101,6 +107,7 @@ export const supabaseStore = {
       paid,
       spent: m ? Number(m.spent) : 0,
       salary: m ? Number(m.salary) : 0,
+      earnings,
       net: m ? Number(m.net_total) : 0,
       month: (m as Month) || null,
       upcoming,
@@ -131,9 +138,17 @@ export const supabaseStore = {
       .eq("year", year)
       .eq("month", month)
       .maybeSingle();
-    if (!m) return { month: null, items: [] as MonthItem[] };
-    const { data: items } = await admin.from("month_items").select("*").eq("month_id", m.id);
-    return { month: m as Month, items: (items || []) as MonthItem[] };
+    if (!m) return { month: null, items: [] as MonthItem[], earnings: [] as MonthEarning[] };
+    const [{ data: items }, earningsRes] = await Promise.all([
+      admin.from("month_items").select("*").eq("month_id", m.id),
+      admin.from("month_earnings").select("*").eq("month_id", m.id).eq("user_id", uid).order("created_at"),
+    ]);
+    throwIfError(earningsRes.error, "No se pudieron leer las ganancias del mes");
+    return {
+      month: m as Month,
+      items: (items || []) as MonthItem[],
+      earnings: (earningsRes.data || []) as MonthEarning[],
+    };
   },
 
   async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
@@ -397,6 +412,49 @@ export const supabaseStore = {
     return monthRow;
   },
 
+  async addEarning(year: number, month: number, name: string, amount: number) {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const { data: existing } = await admin
+      .from("months")
+      .select("*")
+      .eq("user_id", uid)
+      .eq("year", year)
+      .eq("month", month)
+      .maybeSingle();
+    let monthRow = existing as Month | null;
+    if (!monthRow) {
+      const inserted = await admin
+        .from("months")
+        .insert({ user_id: uid, year, month, salary: 0 })
+        .select("*")
+        .single();
+      throwIfError(inserted.error, "No se pudo crear el mes");
+      monthRow = inserted.data as Month;
+    }
+    const created = await admin
+      .from("month_earnings")
+      .insert({
+        user_id: uid,
+        month_id: monthRow.id,
+        name: name.trim(),
+        amount: Math.round(amount),
+      })
+      .select("*")
+      .single();
+    throwIfError(created.error, "No se pudo guardar la ganancia");
+    return created.data as MonthEarning;
+  },
+
+  async deleteEarning(id: string) {
+    const uid = await userId();
+    const admin = createAdminClient();
+    const removed = await admin.from("month_earnings").delete().eq("id", id).eq("user_id", uid).select("id");
+    throwIfError(removed.error, "No se pudo borrar la ganancia");
+    if (!removed.data?.length) throw new Error("Ganancia no encontrada");
+    return { ok: true, id };
+  },
+
   async updateMonthItem(
     itemId: string,
     patch: Partial<
@@ -623,7 +681,7 @@ export const supabaseStore = {
     const uid = await userId();
     const admin = createAdminClient();
     const { count } = await admin.from("months").select("id", { count: "exact", head: true }).eq("user_id", uid);
-    for (const table of ["payments", "month_items", "months", "debts"] as const) {
+    for (const table of ["payments", "month_earnings", "month_items", "months", "debts"] as const) {
       const { error } = await admin.from(table).delete().eq("user_id", uid);
       if (error) throw new Error(`No se pudo borrar ${table}: ${error.message}`);
     }
@@ -845,6 +903,7 @@ export const supabaseStore = {
     for (const table of [
       "notification_log",
       "payments",
+      "month_earnings",
       "month_items",
       "months",
       "debts",

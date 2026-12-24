@@ -180,6 +180,7 @@ export function parseExcelBuffer(
     debts: [],
     months: [],
     month_items: [],
+    month_earnings: [],
     payments: [],
     push_subscriptions: [],
     projection_plans: [],

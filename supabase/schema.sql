@@ -123,6 +123,18 @@ create index if not exists payments_month_item_id_idx on public.payments (month_
 create index if not exists debts_user_id_idx on public.debts (user_id);
 create index if not exists months_user_id_idx on public.months (user_id);
 
+create table if not exists public.month_earnings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  month_id uuid not null references public.months (id) on delete cascade,
+  name text not null,
+  amount numeric(14,2) not null check (amount > 0),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists month_earnings_month_id_idx on public.month_earnings (month_id);
+create index if not exists month_earnings_user_id_idx on public.month_earnings (user_id);
+
 -- Data API: grants explícitos (proyectos nuevos no los dan por defecto)
 grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
 grant select on all tables in schema public to anon;
@@ -139,6 +151,7 @@ alter table public.notification_prefs enable row level security;
 alter table public.debts enable row level security;
 alter table public.months enable row level security;
 alter table public.month_items enable row level security;
+alter table public.month_earnings enable row level security;
 alter table public.payments enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.projection_plans enable row level security;
@@ -163,6 +176,13 @@ create policy "months_own" on public.months
 drop policy if exists "month_items_own" on public.month_items;
 create policy "month_items_own" on public.month_items
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "month_earnings_own" on public.month_earnings;
+create policy "month_earnings_own" on public.month_earnings
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "payments_own" on public.payments;
 create policy "payments_own" on public.payments

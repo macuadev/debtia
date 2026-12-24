@@ -53,6 +53,7 @@ function emptyDb(): AppDatabase {
     debts: [],
     months: [],
     month_items: [],
+    month_earnings: [],
     payments: [],
     push_subscriptions: [],
     projection_plans: [],
@@ -66,6 +67,7 @@ async function ensureDb(): Promise<AppDatabase> {
     const raw = await fs.readFile(DB_PATH, "utf8");
     const db = JSON.parse(raw) as AppDatabase;
     if (!Array.isArray(db.projection_plans)) db.projection_plans = [];
+    if (!Array.isArray(db.month_earnings)) db.month_earnings = [];
     return db;
   } catch {
     const db = emptyDb();
@@ -120,6 +122,7 @@ export const localStore = {
     const { year, month } = ref ?? currentYearMonth();
     const m = db.months.find((x) => x.year === year && x.month === month) ?? null;
     const items = m ? db.month_items.filter((i) => i.month_id === m.id) : [];
+    const earnings = m ? db.month_earnings.filter((row) => row.month_id === m.id) : [];
     const cardsDebt = items
       .filter((i) => i.kind === "card")
       .reduce((s, i) => s + remainingTotalDebt(i), 0);
@@ -144,6 +147,7 @@ export const localStore = {
       paid,
       spent: m ? Number(m.spent) : items.reduce((s, i) => s + Number(i.monthly_amount), 0),
       salary: m ? Number(m.salary) : 0,
+      earnings: earnings.reduce((sum, row) => sum + Math.max(0, Number(row.amount) || 0), 0),
       net: m ? Number(m.net_total) : 0,
       month: m,
       upcoming,
@@ -161,7 +165,8 @@ export const localStore = {
     const db = await ensureDb();
     const m = db.months.find((x) => x.year === year && x.month === month) ?? null;
     const items = m ? db.month_items.filter((i) => i.month_id === m.id) : [];
-    return { month: m, items };
+    const earnings = m ? db.month_earnings.filter((row) => row.month_id === m.id) : [];
+    return { month: m, items, earnings };
   },
 
   async getProjection(ref?: { year: number; month: number }, options?: { preview?: boolean }) {
@@ -367,6 +372,30 @@ export const localStore = {
     return m;
   },
 
+  async addEarning(year: number, month: number, name: string, amount: number) {
+    const db = await ensureDb();
+    const m = getOrCreateMonth(db, year, month);
+    const earning = {
+      id: uid(),
+      user_id: LOCAL_USER_ID,
+      month_id: m.id,
+      name: name.trim(),
+      amount: Math.round(amount),
+    };
+    db.month_earnings.push(earning);
+    await saveDb(db);
+    return earning;
+  },
+
+  async deleteEarning(id: string) {
+    const db = await ensureDb();
+    const before = db.month_earnings.length;
+    db.month_earnings = db.month_earnings.filter((row) => row.id !== id);
+    if (db.month_earnings.length === before) throw new Error("Ganancia no encontrada");
+    await saveDb(db);
+    return { ok: true, id };
+  },
+
   async updateMonthItem(
     itemId: string,
     patch: Partial<
@@ -536,6 +565,7 @@ export const localStore = {
     const db = await ensureDb();
     const months = db.months.length;
     db.payments = [];
+    db.month_earnings = [];
     db.month_items = [];
     db.months = [];
     db.debts = [];
@@ -679,6 +709,7 @@ export const localStore = {
       debts: incoming.debts.map((d) => ({ ...d, user_id: LOCAL_USER_ID })),
       months: incoming.months.map((m) => ({ ...m, user_id: LOCAL_USER_ID })),
       month_items: incoming.month_items.map((i) => ({ ...i, user_id: LOCAL_USER_ID })),
+      month_earnings: [],
       payments: incoming.payments.map((p) => ({ ...p, user_id: LOCAL_USER_ID })),
     };
     if (incoming.notification_prefs?.[0] && !current.notification_prefs[0]) {

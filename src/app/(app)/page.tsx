@@ -61,6 +61,7 @@ export default async function DashboardPage() {
         <StatCard label="Ya pagado" value={formatGs(summary.paid)} tone="ok" />
         <StatCard label="Gasto del mes" value={formatGs(summary.spent)} />
         <StatCard label="Salario" value={formatGs(summary.salary)} />
+        {summary.earnings > 0 ? <StatCard label="Ganancias" value={formatGs(summary.earnings)} /> : null}
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">

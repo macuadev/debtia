@@ -35,7 +35,7 @@ export default async function HistorialPage({
       const previous = previousYearMonth(y, m);
       await store.ensureNextMonth(previous.year, previous.month);
     }
-    detail = y && m ? await store.getMonthDetail(y, m) : { month: null, items: [] };
+    detail = y && m ? await store.getMonthDetail(y, m) : { month: null, items: [], earnings: [] };
   }
 
   return (
@@ -62,6 +62,12 @@ export default async function HistorialPage({
               <p className="text-xs text-[var(--muted)]">Salario</p>
               <p className="text-lg">{formatGs(detail.month.salary)}</p>
             </div>
+            {(detail.earnings ?? []).length ? (
+              <div className="rounded-xl bg-[var(--panel)] p-3 ring-1 ring-white/10">
+                <p className="text-xs text-[var(--muted)]">Ganancias</p>
+                <p className="text-lg">{formatGs((detail.earnings ?? []).reduce((sum, row) => sum + Number(row.amount || 0), 0))}</p>
+              </div>
+            ) : null}
             <div className="rounded-xl bg-[var(--panel)] p-3 ring-1 ring-white/10">
               <p className="text-xs text-[var(--muted)]">Gasto</p>
               <p className="text-lg">{formatGs(detail.month.spent)}</p>
@@ -75,6 +81,16 @@ export default async function HistorialPage({
               <p className="text-lg">{formatGs(detail.month.net_total)}</p>
             </div>
           </div>
+
+          {(detail.earnings ?? []).length ? (
+            <ul className="space-y-1 text-sm text-[var(--muted)]">
+              {(detail.earnings ?? []).map((earning) => (
+                <li key={earning.id}>
+                  {earning.name}: {formatGs(earning.amount)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           <div className="overflow-x-auto rounded-2xl ring-1 ring-white/10">
             <table className="min-w-full text-left text-sm">

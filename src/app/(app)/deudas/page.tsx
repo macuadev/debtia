@@ -3,6 +3,7 @@ import { AdvancePayList } from "@/components/AdvancePayList";
 import { DebtsOutlook } from "@/components/DebtsOutlook";
 import { DebtsTable } from "@/components/DebtsTable";
 import { MonthSelector } from "@/components/MonthSelector";
+import { EarningsPanel } from "@/components/EarningsPanel";
 import { SalaryForm } from "@/components/SalaryForm";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
@@ -22,7 +23,7 @@ export default async function DeudasPage({
   const previous = previousYearMonth(year, month);
   await store.ensureNextMonth(previous.year, previous.month);
 
-  const { month: m, items } = await store.getMonthDetail(year, month);
+  const { month: m, items, earnings } = await store.getMonthDetail(year, month);
   const next = nextYearMonth(year, month);
   const nextDetail = await store.getMonthDetail(next.year, next.month);
   const projectionData = await store.getProjection({ year, month }, { preview: true });
@@ -45,6 +46,13 @@ export default async function DeudasPage({
       </section>
 
       <SalaryForm key={`${year}-${month}`} year={year} month={month} salary={m?.salary ?? 0} />
+      <EarningsPanel
+        key={`ganancias-${year}-${month}`}
+        year={year}
+        month={month}
+        salary={Number(m?.salary ?? 0)}
+        earnings={earnings ?? []}
+      />
       <DebtsOutlook
         year={year}
         month={month}
