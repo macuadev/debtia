@@ -2,6 +2,8 @@
 
 Dashboard privado para controlar deudas, tarjetas, cuotas y gastos del mes. Importa tu Excel `Deudas Mauri.xlsx`, permite registrar pagos y envía recordatorios por **email** y **push** (PWA).
 
+El nombre de la app es **Debtia**. El repositorio canónico es [macuadev/debtia](https://github.com/macuadev/debtia). Producción sigue en [https://debtias.vercel.app](https://debtias.vercel.app): el dominio de Vercel conserva el nombre del proyecto, y la app publicada es Debtia.
+
 ## Stack
 
 - Next.js + Tailwind
