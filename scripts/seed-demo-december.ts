@@ -223,6 +223,7 @@ async function main() {
       },
     ],
     month_items: [...historyItems, ...items],
+    month_earnings: [],
     payments,
     push_subscriptions: [],
     projection_plans: [],

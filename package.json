@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/projection.test.ts src/lib/card-comparison.test.ts src/lib/loan-payoff.test.ts src/lib/surplus.test.ts src/lib/debt-balance.test.ts src/lib/month-rollover.test.ts",
+    "test": "tsx --test src/lib/projection.test.ts src/lib/card-comparison.test.ts src/lib/loan-payoff.test.ts src/lib/surplus.test.ts src/lib/debt-balance.test.ts src/lib/month-rollover.test.ts src/lib/earnings.test.ts",
     "seed:demo": "tsx scripts/seed-demo-december.ts",
     "import:excel": "tsx scripts/import-excel.ts",
     "push:supabase": "tsx scripts/push-to-supabase.ts",
