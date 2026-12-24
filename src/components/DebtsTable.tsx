@@ -6,6 +6,7 @@ import type { MonthItem } from "@/lib/types";
 import { BankIcon } from "@/lib/bank-icons";
 import { EditDebtModal } from "@/components/EditDebtModal";
 import { HoldDeleteDialog } from "@/components/HoldDeleteDialog";
+import { isSettledMarker, remainingTotalDebt, settledCongrats } from "@/lib/debt-balance";
 import { daysUntilDue, debtKindLabel, formatDate, formatDaysLeft, formatGs } from "@/lib/money";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
@@ -96,6 +97,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
               <th className="px-3 py-3 font-medium">Cuota</th>
               <th className="px-3 py-3 font-medium">Pagado</th>
               <th className="px-3 py-3 font-medium">A pagar</th>
+              <th className="px-3 py-3 font-medium">Deuda total</th>
               <th className="px-3 py-3 font-medium">Vence</th>
               <th className="px-3 py-3 font-medium">Días</th>
               <th className="px-3 py-3 font-medium">Acciones</th>
@@ -103,52 +105,64 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
           </thead>
           <tbody>
             {items.map((item) => {
-              const unpaid = Number(item.remaining_amount) > 0;
+              const settled = isSettledMarker(item);
+              const unpaid = !settled && Number(item.remaining_amount) > 0;
               const days = daysUntilDue(item.due_date);
               const overdue = unpaid && days != null && days < 0;
               const dueSoon = unpaid && days != null && days >= 0 && days <= 3;
+              const totalDebt = remainingTotalDebt(item);
 
               return (
                 <tr
                   key={item.id}
                   className={`border-t border-white/5 ${
-                    unpaid
-                      ? overdue
-                        ? "bg-red-950/45"
-                        : dueSoon
-                          ? "bg-red-950/25"
-                          : "bg-red-950/15"
-                      : "bg-[var(--panel)]/60"
+                    settled
+                      ? "bg-emerald-950/45 text-emerald-200"
+                      : unpaid
+                        ? overdue
+                          ? "bg-red-950/45"
+                          : dueSoon
+                            ? "bg-red-950/25"
+                            : "bg-red-950/15"
+                        : "bg-[var(--panel)]/60"
                   }`}
                 >
-                  <td className={`px-3 py-3 font-medium ${unpaid ? "text-red-200" : "text-[var(--ink)]"}`}>
-                    <span className="inline-flex items-center gap-2.5">
-                      <BankIcon name={item.name} iconUrl={item.icon_url} />
-                      <span>{item.name}</span>
+                  <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-200" : unpaid ? "text-red-200" : "text-[var(--ink)]"}`}>
+                    <span className="inline-flex flex-col gap-1">
+                      <span className={`inline-flex items-center gap-2.5 ${settled ? "line-through decoration-emerald-400 decoration-2" : ""}`}>
+                        <BankIcon name={item.name} iconUrl={item.icon_url} />
+                        <span>{item.name}</span>
+                      </span>
+                      {settled ? <span className="text-xs font-normal text-emerald-300">{settledCongrats(item)}</span> : null}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-[var(--muted)]">{debtKindLabel(item.kind)}</td>
-                  <td className="px-3 py-3">{formatGs(item.monthly_amount)}</td>
-                  <td className="px-3 py-3 text-[var(--ok)]">{formatGs(item.paid_amount)}</td>
-                  <td className={`px-3 py-3 font-medium ${unpaid ? "text-red-400" : "text-[var(--muted)]"}`}>
+                  <td className={`px-3 py-3 ${settled ? "text-emerald-300/80 line-through decoration-emerald-400" : "text-[var(--muted)]"}`}>{debtKindLabel(item.kind)}</td>
+                  <td className={`px-3 py-3 ${settled ? "line-through decoration-emerald-400" : ""}`}>{formatGs(item.monthly_amount)}</td>
+                  <td className={`px-3 py-3 text-[var(--ok)] ${settled ? "line-through decoration-emerald-400" : ""}`}>{formatGs(item.paid_amount)}</td>
+                  <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-300 line-through decoration-emerald-400" : unpaid ? "text-red-400" : "text-[var(--muted)]"}`}>
                     {formatGs(item.remaining_amount)}
                   </td>
-                  <td className={`px-3 py-3 ${unpaid ? "text-red-300" : "text-[var(--muted)]"}`}>
+                  <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-300" : "text-[var(--ink)]"}`}>
+                    {settled ? "Deuda saldada" : formatGs(totalDebt)}
+                  </td>
+                  <td className={`px-3 py-3 ${settled ? "text-emerald-300/80" : unpaid ? "text-red-300" : "text-[var(--muted)]"}`}>
                     {formatDate(item.due_date)}
                   </td>
                   <td className="px-3 py-3">
                     <span
                       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                        !unpaid
-                          ? "bg-emerald-900/40 text-emerald-300"
-                          : overdue
-                            ? "bg-red-600 text-white"
-                            : dueSoon
-                              ? "bg-red-500/90 text-white"
-                              : "bg-red-900/50 text-red-200"
+                        settled
+                          ? "bg-emerald-500 text-emerald-950"
+                          : !unpaid
+                            ? "bg-emerald-900/40 text-emerald-300"
+                            : overdue
+                              ? "bg-red-600 text-white"
+                              : dueSoon
+                                ? "bg-red-500/90 text-white"
+                                : "bg-red-900/50 text-red-200"
                       }`}
                     >
-                      {!unpaid ? "Pagado" : formatDaysLeft(days)}
+                      {settled ? "Saldada" : !unpaid ? "Pagado" : formatDaysLeft(days)}
                     </span>
                   </td>
                   <td className="px-3 py-3">
@@ -162,7 +176,7 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                       </button>
                       <button
                         type="button"
-                        disabled={busy === item.id || Number(item.remaining_amount) <= 0}
+                        disabled={busy === item.id || settled || Number(item.remaining_amount) <= 0}
                         onClick={(event) => markFullyPaid(item, event.currentTarget)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-white disabled:opacity-40"
                       >

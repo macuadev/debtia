@@ -1,3 +1,4 @@
+import { isPaidOff, isSettledMarker, settledCongrats } from "@/lib/debt-balance";
 import type { DebtKind, Month, MonthItem } from "@/lib/types";
 
 export type LoanPlan = {
@@ -332,6 +333,30 @@ function projectSavings(
   };
 }
 
+function settledProjection(
+  item: MonthItem,
+  targetYear: number,
+  targetMonth: number,
+): ProjectedItem {
+  return {
+    sourceId: item.id,
+    debtKey: debtKey(item),
+    name: item.name,
+    kind: item.kind,
+    isSubscription: false,
+    monthlyAmount: 0,
+    baseMonthlyAmount: 0,
+    totalAmount: 0,
+    remainingBalance: 0,
+    monthsRemaining: 0,
+    dueDate: shiftDueDate(item.due_date, item.next_due_date, targetYear, targetMonth),
+    extraPaidThisMonth: Math.max(0, money(item.paid_amount) - money(item.monthly_amount)),
+    extraInstallments: 0,
+    cuotaAfterPlan: 0,
+    note: settledCongrats(item),
+  };
+}
+
 function projectInstallment(
   item: MonthItem,
   plan: LoanPlan | undefined,
@@ -344,13 +369,18 @@ function projectInstallment(
   const balanceAfter = balanceAfterCurrentMonth(item);
   const monthsLeft = monthsLeftAfterCurrent(item, extraPaid, monthly);
 
+  if (isPaidOff(item) || (balanceAfter <= 0 && settledThisMonth(item) && (monthsLeft == null || monthsLeft <= 0))) {
+    return settledProjection(item, targetYear, targetMonth);
+  }
   if (balanceAfter <= 0 && (monthsLeft == null || monthsLeft <= 0) && item.kind !== "card") {
-    return null;
+    return settledThisMonth(item) ? settledProjection(item, targetYear, targetMonth) : null;
   }
   if (item.kind === "card" && balanceAfter <= 0 && money(item.next_month_balance) <= 0 && paid >= money(item.total_amount) && money(item.total_amount) > 0) {
-    return null;
+    return settledProjection(item, targetYear, targetMonth);
   }
-  if (monthsLeft === 0 && balanceAfter <= 0) return null;
+  if (monthsLeft === 0 && balanceAfter <= 0) {
+    return settledThisMonth(item) ? settledProjection(item, targetYear, targetMonth) : null;
+  }
 
   const baseCuota = item.kind === "card"
     ? Math.min(monthly || balanceAfter, balanceAfter || monthly)
@@ -478,6 +508,7 @@ export function buildMultiMonthOutlook(input: {
         if (row.monthsLeft != null && row.monthsLeft <= 0) continue;
         if (row.remaining <= 0) continue;
       }
+      if (row.cuota <= 0 && row.remaining <= 0) continue;
       const amount = row.mode === "average" || row.mode === "goal"
         ? row.cuota
         : Math.min(row.cuota, Number.isFinite(row.remaining) ? row.remaining : row.cuota);
@@ -580,6 +611,7 @@ export function projectNextMonth(input: {
 
   const projected: ProjectedItem[] = [];
   if (ready) for (const item of items) {
+    if (isSettledMarker(item)) continue;
     const itemPlan = input.plan.loans[debtKey(item)];
     if (isSubscription(item)) {
       const row = projectSubscription(item, itemPlan, target.year, target.month);
@@ -592,6 +624,10 @@ export function projectNextMonth(input: {
       continue;
     }
     if (item.kind === "other" && item.months_remaining == null) {
+      if (isPaidOff(item)) {
+        projected.push(settledProjection(item, target.year, target.month));
+        continue;
+      }
       const row = projectVariable(item, itemPlan, target.year, target.month);
       if (row) projected.push(row);
       continue;
@@ -606,6 +642,7 @@ export function projectNextMonth(input: {
     for (const row of projected) {
       const source = items.find((item) => debtKey(item) === row.debtKey);
       if (!source || !isRevolvingCard(source)) continue;
+      if (row.monthlyAmount <= 0 && row.totalAmount <= 0) continue;
       const average = recentAverage(source, input.history ?? [], row.monthlyAmount);
       const goal = input.plan.loans[row.debtKey]?.goal;
       if (goal != null && money(goal) > 0) {
@@ -614,12 +651,18 @@ export function projectNextMonth(input: {
         row.baseMonthlyAmount = planned;
         row.cuotaAfterPlan = planned;
         row.note = "Meta de gasto configurada para esta tarjeta.";
-        continue;
+      } else {
+        row.monthlyAmount = average;
+        row.baseMonthlyAmount = average;
+        row.cuotaAfterPlan = average;
+        row.note = "Aproximado: promedio de gasto reciente, porque esta tarjeta no tiene cuota fija.";
       }
-      row.monthlyAmount = average;
-      row.baseMonthlyAmount = average;
-      row.cuotaAfterPlan = average;
-      row.note = "Aproximado: promedio de gasto reciente, porque esta tarjeta no tiene cuota fija.";
+      if (row.totalAmount > 0) {
+        row.monthlyAmount = Math.min(row.monthlyAmount, row.totalAmount);
+        row.baseMonthlyAmount = row.monthlyAmount;
+        row.remainingBalance = Math.max(0, row.totalAmount - row.monthlyAmount);
+        row.cuotaAfterPlan = row.remainingBalance <= 0 ? 0 : Math.min(row.monthlyAmount, row.remainingBalance);
+      }
     }
   }
 
@@ -635,6 +678,10 @@ export function projectNextMonth(input: {
       row.baseMonthlyAmount = planned;
       row.cuotaAfterPlan = planned;
       row.note = "Meta de gasto configurada para esta tarjeta.";
+      if (row.totalAmount > 0) {
+        row.remainingBalance = Math.max(0, row.totalAmount - row.monthlyAmount);
+        row.cuotaAfterPlan = row.remainingBalance <= 0 ? 0 : Math.min(row.monthlyAmount, row.remainingBalance);
+      }
     }
   }
 

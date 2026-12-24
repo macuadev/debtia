@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatGs } from "@/lib/money";
+import { isSettledMarker } from "@/lib/debt-balance";
 import type { MonthItem } from "@/lib/types";
 import type { ProjectedItem } from "@/lib/projection";
 import { notices } from "@/lib/notify";
@@ -53,18 +54,22 @@ export function AdvancePayList({
   }
 
   const rows = items.length
-    ? items.map((item) => ({
-        key: item.debt_id || item.name.trim().toLowerCase() || item.id,
-        name: item.name,
-        amount: Number(item.remaining_amount) || 0,
-        paid: Number(item.remaining_amount) <= 0,
-      }))
-    : projected.map((item) => ({
-        key: item.debtKey,
-        name: item.name,
-        amount: item.monthlyAmount,
-        paid: false,
-      }));
+    ? items
+        .filter((item) => !isSettledMarker(item))
+        .map((item) => ({
+          key: item.debt_id || item.name.trim().toLowerCase() || item.id,
+          name: item.name,
+          amount: Number(item.remaining_amount) || 0,
+          paid: Number(item.remaining_amount) <= 0,
+        }))
+    : projected
+        .filter((item) => item.monthlyAmount > 0 || item.totalAmount > 0)
+        .map((item) => ({
+          key: item.debtKey,
+          name: item.name,
+          amount: item.monthlyAmount,
+          paid: false,
+        }));
 
   return (
     <section className="space-y-3 rounded-2xl bg-[var(--panel)]/80 p-4 ring-1 ring-white/10">

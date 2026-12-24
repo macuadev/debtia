@@ -3,6 +3,7 @@ import { ClearHistoryButton } from "@/components/ClearHistoryButton";
 import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
+import { isSettledMarker, remainingTotalDebt, settledCongrats } from "@/lib/debt-balance";
 import { formatGs, monthLabel } from "@/lib/money";
 
 export default async function HistorialPage({
@@ -91,24 +92,33 @@ export default async function HistorialPage({
                   <th className="px-3 py-3">Cuota</th>
                   <th className="px-3 py-3">Pagado</th>
                   <th className="px-3 py-3">Pendiente</th>
-                  <th className="px-3 py-3">Saldo</th>
+                  <th className="px-3 py-3">Deuda total</th>
                 </tr>
               </thead>
               <tbody>
-                {detail.items.map((item) => (
-                  <tr key={item.id} className="border-t border-white/5">
-                    <td className="px-3 py-2">
-                      <span className="inline-flex items-center gap-2">
-                        <BankIcon name={item.name} iconUrl={item.icon_url} />
-                        {item.name}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">{formatGs(item.monthly_amount)}</td>
-                    <td className="px-3 py-2">{formatGs(item.paid_amount)}</td>
-                    <td className="px-3 py-2">{formatGs(item.remaining_amount)}</td>
-                    <td className="px-3 py-2">{formatGs(item.total_amount)}</td>
-                  </tr>
-                ))}
+                {detail.items.map((item) => {
+                  const settled = isSettledMarker(item);
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`border-t border-white/5 ${settled ? "bg-emerald-950/35 text-emerald-200 line-through decoration-emerald-400" : ""}`}
+                    >
+                      <td className="px-3 py-2">
+                        <span className="inline-flex flex-col gap-0.5">
+                          <span className="inline-flex items-center gap-2">
+                            <BankIcon name={item.name} iconUrl={item.icon_url} />
+                            {item.name}
+                          </span>
+                          {settled ? <span className="text-xs no-underline">{settledCongrats(item)}</span> : null}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">{formatGs(item.monthly_amount)}</td>
+                      <td className="px-3 py-2">{formatGs(item.paid_amount)}</td>
+                      <td className="px-3 py-2">{formatGs(item.remaining_amount)}</td>
+                      <td className="px-3 py-2">{settled ? "Deuda saldada" : formatGs(remainingTotalDebt(item))}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -22,7 +22,8 @@ import {
   type ProjectionPlan,
 } from "@/lib/projection";
 import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
-import { monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
+import { isSettledMarker, remainingTotalDebt } from "@/lib/debt-balance";
+import { missingSettledItems, monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -121,7 +122,7 @@ export const localStore = {
     const items = m ? db.month_items.filter((i) => i.month_id === m.id) : [];
     const cardsDebt = items
       .filter((i) => i.kind === "card")
-      .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+      .reduce((s, i) => s + remainingTotalDebt(i), 0);
     const toPay = items.reduce((s, i) => s + Math.max(0, Number(i.remaining_amount)), 0);
     const paid = items.reduce((s, i) => s + Number(i.paid_amount || 0), 0);
     const upcoming = [...items]
@@ -254,7 +255,29 @@ export const localStore = {
     const target = nextYearMonth(year, month);
     const existing = db.months.find((row) => row.year === target.year && row.month === target.month) ?? null;
     const existingItems = existing ? db.month_items.filter((item) => item.month_id === existing.id) : [];
-    if (existingItems.length > 0) return { month: existing, items: existingItems, created: false };
+    if (existingItems.length > 0) {
+      const projection = await this.getProjection({ year, month }, { preview: options?.preview });
+      if (!options?.preview && !projection.projection.currentMonthPaid) {
+        return { month: existing, items: existingItems, created: false };
+      }
+      const missing = missingSettledItems({
+        existing: existingItems,
+        projected: projection.projection.items,
+        sources: projection.currentItems,
+        userId: LOCAL_USER_ID,
+        monthId: existing!.id,
+        makeId: uid,
+      });
+      if (!missing.length) return { month: existing, items: existingItems, created: false };
+      db.month_items.push(...missing);
+      refreshMonth(db, existing!.id);
+      await saveDb(db);
+      return {
+        month: existing,
+        items: db.month_items.filter((item) => item.month_id === existing!.id),
+        created: false,
+      };
+    }
 
     const projection = await this.getProjection({ year, month }, { preview: options?.preview });
     if (!options?.preview && !projection.projection.currentMonthPaid) {
@@ -431,6 +454,7 @@ export const localStore = {
             .map((item) => item.name.trim().toLowerCase()),
         );
         for (const item of prevItems) {
+          if (isSettledMarker(item)) continue;
           if (Number(item.remaining_amount) <= 0 && Number(item.paid_amount) > 0) continue;
           const key = item.name.trim().toLowerCase();
           if (names.has(key)) continue;

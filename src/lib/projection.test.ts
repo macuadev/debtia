@@ -390,4 +390,69 @@ describe("projectNextMonth", () => {
     assert.equal(amounts[4], 0);
     assert.equal(projection.outlook.horizonTotal, 1_000_000);
   });
+
+  it("deja la tarjeta con el saldo restante después de pagar este mes", () => {
+    const projection = projectNextMonth({
+      currentMonth: month(),
+      currentItems: [
+        item({
+          name: "TC ITAU",
+          kind: "card",
+          total_amount: 4_400_000,
+          monthly_amount: 2_400_000,
+          paid_amount: 2_400_000,
+          remaining_amount: 0,
+          next_month_balance: 2_000_000,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 1),
+    });
+    const card = projection.items.find((row) => row.name === "TC ITAU");
+    assert.equal(card?.totalAmount, 2_000_000);
+    assert.equal((card?.remainingBalance ?? 0) + (card?.monthlyAmount ?? 0), 2_000_000);
+  });
+
+  it("marca como saldada la deuda pagada por completo y no la arrastra después", () => {
+    const january = projectNextMonth({
+      currentMonth: month(),
+      currentItems: [
+        item({
+          name: "Prestamo Itaú",
+          kind: "loan",
+          total_amount: 2_000_000,
+          monthly_amount: 2_000_000,
+          paid_amount: 2_000_000,
+          remaining_amount: 0,
+          next_month_balance: 0,
+          months_remaining: 1,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 1),
+    });
+    assert.equal(january.items.length, 1);
+    assert.equal(january.items[0].monthlyAmount, 0);
+    assert.equal(january.items[0].totalAmount, 0);
+    assert.match(january.items[0].note, /préstamo de Prestamo Itaú/);
+
+    const february = projectNextMonth({
+      currentMonth: month({ year: 2027, month: 1 }),
+      currentItems: [
+        item({
+          name: "Prestamo Itaú",
+          kind: "loan",
+          monthly_amount: 0,
+          paid_amount: 0,
+          remaining_amount: 0,
+          total_amount: 0,
+          next_month_balance: 0,
+          months_remaining: 0,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 2),
+    });
+    assert.equal(february.items.length, 0);
+  });
 });

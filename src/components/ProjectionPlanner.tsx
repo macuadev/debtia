@@ -310,11 +310,11 @@ export function ProjectionPlanner({
           <section className="space-y-3 md:hidden">
             {projection.items.map((item) => {
               return (
-                <article key={item.sourceId} className="space-y-3 rounded-2xl bg-[var(--panel)]/80 p-4 ring-1 ring-white/10">
+                <article key={item.sourceId} className={`space-y-3 rounded-2xl p-4 ring-1 ${item.monthlyAmount <= 0 && item.totalAmount <= 0 ? "bg-emerald-950/40 ring-emerald-500/40" : "bg-[var(--panel)]/80 ring-white/10"}`}>
                   <div className="flex items-start gap-2.5">
                     <BankIcon name={item.name} />
                     <div>
-                      <p className="font-medium">{item.name}</p>
+                      <p className={`font-medium ${item.monthlyAmount <= 0 && item.totalAmount <= 0 ? "text-emerald-200 line-through decoration-emerald-400" : ""}`}>{item.name}</p>
                       <p className="text-xs capitalize text-[var(--muted)]">{kindLabel(item.kind)}</p>
                       <p className="mt-1 text-xs text-[var(--muted)]">{item.note}</p>
                     </div>
@@ -354,11 +354,11 @@ export function ProjectionPlanner({
               <tbody>
                 {projection.items.map((item) => {
                   return (
-                    <tr key={item.sourceId} className="border-t border-white/5 bg-[var(--panel)]/60 align-top">
+                    <tr key={item.sourceId} className={`border-t border-white/5 align-top ${item.monthlyAmount <= 0 && item.totalAmount <= 0 ? "bg-emerald-950/40" : "bg-[var(--panel)]/60"}`}>
                       <td className="px-3 py-3">
                         <span className="inline-flex items-center gap-2.5 font-medium">
                           <BankIcon name={item.name} />
-                          <span>
+                          <span className={item.monthlyAmount <= 0 && item.totalAmount <= 0 ? "text-emerald-200 line-through decoration-emerald-400" : ""}>
                             {item.name}
                             <span className="mt-1 block text-xs font-normal text-[var(--muted)]">{item.note}</span>
                           </span>
