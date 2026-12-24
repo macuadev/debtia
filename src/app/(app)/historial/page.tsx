@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClearHistoryButton } from "@/components/ClearHistoryButton";
 import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
@@ -31,9 +32,12 @@ export default async function HistorialPage({
 
   return (
     <div className="space-y-6">
-      <section>
-        <h1 className="font-[family-name:var(--font-display)] text-4xl">Historial</h1>
-        <p className="mt-2 text-[var(--muted)]">Meses importados desde tu Excel y cierres posteriores.</p>
+      <section className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-[family-name:var(--font-display)] text-4xl">Historial</h1>
+          <p className="mt-2 text-[var(--muted)]">Meses importados desde tu Excel y cierres posteriores.</p>
+        </div>
+        <ClearHistoryButton disabled={months.length === 0} />
       </section>
 
       <section className="space-y-3">

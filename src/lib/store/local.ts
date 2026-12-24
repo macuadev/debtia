@@ -495,6 +495,17 @@ export const localStore = {
     return { payment, item };
   },
 
+  async deleteHistory() {
+    const db = await ensureDb();
+    const months = db.months.length;
+    db.payments = [];
+    db.month_items = [];
+    db.months = [];
+    db.debts = [];
+    await saveDb(db);
+    return { ok: true, months };
+  },
+
   async deleteMonthItem(monthItemId: string) {
     const db = await ensureDb();
     const item = db.month_items.find((entry) => entry.id === monthItemId);
