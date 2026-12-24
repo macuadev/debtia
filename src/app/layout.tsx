@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 import { AppToaster } from "@/components/AppToaster";
+import { MonthLoadOverlay } from "@/components/MonthLoadOverlay";
 
 const display = Fraunces({
   variable: "--font-fraunces",
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="es" className={`${display.variable} ${sans.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         {children}
+        <MonthLoadOverlay />
         <AppToaster />
       </body>
     </html>

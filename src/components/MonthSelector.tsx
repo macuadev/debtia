@@ -6,6 +6,7 @@ import { monthLabel } from "@/lib/money";
 import { formatViewMonth, VIEW_MONTH_COOKIE } from "@/lib/month-selection";
 import { nextYearMonth } from "@/lib/projection";
 import { previousYearMonth } from "@/lib/month-selection";
+import { startMonthLoad } from "@/components/MonthLoadOverlay";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const FIRST_YEAR = 2023;
@@ -47,9 +48,18 @@ export function MonthSelector({
   }, [open]);
 
   function go(nextYear: number, nextMonth: number) {
+    if (nextYear === year && nextMonth === month) {
+      setOpen(false);
+      return;
+    }
     const value = formatViewMonth({ year: nextYear, month: nextMonth });
     document.cookie = `${VIEW_MONTH_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`;
     setOpen(false);
+    startMonthLoad({
+      year: nextYear,
+      month: nextMonth,
+      label: monthLabel(nextYear, nextMonth).replace("-", " ").toLowerCase(),
+    });
     router.push(`${basePath}?y=${nextYear}&m=${nextMonth}`);
     router.refresh();
   }

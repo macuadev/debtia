@@ -94,10 +94,10 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
             <tr>
               <th className="px-3 py-3 font-medium">Deuda</th>
               <th className="px-3 py-3 font-medium">Tipo</th>
+              <th className="px-3 py-3 font-medium">Deuda total</th>
               <th className="px-3 py-3 font-medium">Cuota</th>
               <th className="px-3 py-3 font-medium">Pagado</th>
               <th className="px-3 py-3 font-medium">A pagar</th>
-              <th className="px-3 py-3 font-medium">Deuda total</th>
               <th className="px-3 py-3 font-medium">Vence</th>
               <th className="px-3 py-3 font-medium">Días</th>
               <th className="px-3 py-3 font-medium">Acciones</th>
@@ -137,13 +137,13 @@ export function DebtsTable({ items }: { items: MonthItem[] }) {
                     </span>
                   </td>
                   <td className={`px-3 py-3 ${settled ? "text-emerald-300/80 line-through decoration-emerald-400" : "text-[var(--muted)]"}`}>{debtKindLabel(item.kind)}</td>
+                  <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-300" : "text-[var(--ink)]"}`}>
+                    {settled ? "Deuda saldada" : formatGs(totalDebt)}
+                  </td>
                   <td className={`px-3 py-3 ${settled ? "line-through decoration-emerald-400" : ""}`}>{formatGs(item.monthly_amount)}</td>
                   <td className={`px-3 py-3 text-[var(--ok)] ${settled ? "line-through decoration-emerald-400" : ""}`}>{formatGs(item.paid_amount)}</td>
                   <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-300 line-through decoration-emerald-400" : unpaid ? "text-red-400" : "text-[var(--muted)]"}`}>
                     {formatGs(item.remaining_amount)}
-                  </td>
-                  <td className={`px-3 py-3 font-medium ${settled ? "text-emerald-300" : "text-[var(--ink)]"}`}>
-                    {settled ? "Deuda saldada" : formatGs(totalDebt)}
                   </td>
                   <td className={`px-3 py-3 ${settled ? "text-emerald-300/80" : unpaid ? "text-red-300" : "text-[var(--muted)]"}`}>
                     {formatDate(item.due_date)}
