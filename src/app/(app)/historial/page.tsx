@@ -1,10 +1,11 @@
-import Link from "next/link";
+import { HistoryMonthLinks } from "@/components/HistoryMonthLinks";
 import { ClearHistoryButton } from "@/components/ClearHistoryButton";
 import { ExcelImportButton } from "@/components/ExcelImportButton";
 import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
 import { isSettledMarker, remainingTotalDebt, settledCongrats } from "@/lib/debt-balance";
-import { formatGs, monthLabel } from "@/lib/money";
+import { formatGs } from "@/lib/money";
+import { previousYearMonth } from "@/lib/month-selection";
 
 export default async function HistorialPage({
   searchParams,
@@ -23,11 +24,17 @@ export default async function HistorialPage({
   if (hasParams) {
     y = Number(sp.y);
     m = Number(sp.m);
+    const previous = previousYearMonth(y, m);
+    await store.ensureNextMonth(previous.year, previous.month);
     [months, detail] = await Promise.all([store.listMonths(), store.getMonthDetail(y, m)]);
   } else {
     months = await store.listMonths();
     y = months[0]?.year;
     m = months[0]?.month;
+    if (y && m) {
+      const previous = previousYearMonth(y, m);
+      await store.ensureNextMonth(previous.year, previous.month);
+    }
     detail = y && m ? await store.getMonthDetail(y, m) : { month: null, items: [] };
   }
 
@@ -46,22 +53,7 @@ export default async function HistorialPage({
         <ExcelImportButton />
       </section>
 
-      <div className="flex flex-wrap gap-2">
-        {months.map((month) => {
-          const active = month.year === y && month.month === m;
-          return (
-            <Link
-              key={month.id}
-              href={`/historial?y=${month.year}&m=${month.month}`}
-              className={`rounded-full px-3 py-1.5 text-sm ${
-                active ? "bg-[var(--accent)] text-white" : "bg-[var(--chip)] text-[var(--muted)]"
-              }`}
-            >
-              {monthLabel(month.year, month.month)}
-            </Link>
-          );
-        })}
-      </div>
+      <HistoryMonthLinks months={months} year={y} month={m} />
 
       {detail.month ? (
         <section className="space-y-4">

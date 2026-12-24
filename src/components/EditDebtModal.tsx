@@ -7,6 +7,7 @@ import { ICON_ACCEPT } from "@/lib/icon-formats";
 import { ChoiceSelect } from "@/components/ChoiceSelect";
 import { DEBT_KINDS, formatAmount, formatGs, maskAmountInput, parseAmount } from "@/lib/money";
 import { HoldDeleteDialog } from "@/components/HoldDeleteDialog";
+import { UndoPaymentsDialog } from "@/components/UndoPaymentsDialog";
 import { FoodIcon } from "@/components/pet/FoodIcon";
 import { feedDebtPet, feedOrigin } from "@/lib/pet";
 import { notices } from "@/lib/notify";
@@ -30,6 +31,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -49,11 +51,11 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !confirmUndo && !confirmDelete) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, confirmUndo, confirmDelete]);
 
   const monthlyN = parseAmount(monthly);
   const paidN = parseAmount(paid);
@@ -176,29 +178,20 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
 
   async function revertPaid() {
     if (Number(item.paid_amount) <= 0) return;
-    if (!window.confirm("¿Revertir todos los pagos de esta deuda?")) return;
+    setError("");
     setSaving(true);
     try {
-      await notices.promise(
-        async () => {
-          const res = await fetch("/api/payments", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ monthItemId: item.id, paidAmount: 0 }),
-          });
-          if (!res.ok) throw new Error("No se pudieron revertir los pagos");
-        },
-        {
-          loading: "Revirtiendo pagos",
-          success: "Pagos revertidos",
-          error: "No se pudieron revertir los pagos",
-          description: item.name,
-        },
-      );
+      const res = await fetch("/api/payments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthItemId: item.id, paidAmount: 0 }),
+      });
+      if (!res.ok) throw new Error("No se pudieron revertir los pagos");
+      setConfirmUndo(false);
       onSaved();
       onClose();
     } catch {
-      return;
+      setError("No se pudieron revertir los pagos");
     } finally {
       setSaving(false);
     }
@@ -457,7 +450,7 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
             <button
               type="button"
               disabled={locked || Number(item.paid_amount) <= 0}
-              onClick={revertPaid}
+              onClick={() => setConfirmUndo(true)}
               className="rounded-lg border border-[var(--warn)]/40 px-4 py-2 text-[var(--warn)] disabled:opacity-40"
             >
               Deshacer pagos
@@ -473,6 +466,20 @@ export function EditDebtModal({ item, busy = false, onClose, onSaved }: Props) {
           </div>
         </form>
       </div>
+      {confirmUndo ? (
+        <UndoPaymentsDialog
+          name={item.name}
+          busy={saving}
+          error={error}
+          onReject={() => {
+            if (!saving) {
+              setConfirmUndo(false);
+              setError("");
+            }
+          }}
+          onAccept={revertPaid}
+        />
+      ) : null}
       {confirmDelete ? (
         <HoldDeleteDialog
           name={item.name}

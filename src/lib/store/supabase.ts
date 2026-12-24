@@ -21,7 +21,7 @@ import {
 } from "@/lib/projection";
 import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
 import { isSettledMarker, remainingTotalDebt } from "@/lib/debt-balance";
-import { missingSettledItems, monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
+import { missingSettledItems, monthItemFromProjection, rollingDebtPatches, sourceForProjection } from "@/lib/month-rollover";
 import { getSessionUser } from "@/lib/auth/session";
 
 async function userId(): Promise<string> {
@@ -253,24 +253,45 @@ export const supabaseStore = {
     const existing = await this.getMonthDetail(target.year, target.month);
     if (existing.items.length > 0) {
       const projection = await this.getProjection({ year, month }, { preview: options?.preview });
-      if (!options?.preview && !projection.projection.currentMonthPaid) {
-        return { ...existing, created: false };
+      const missing = projection.projection.currentMonthPaid || options?.preview
+        ? missingSettledItems({
+            existing: existing.items,
+            projected: projection.projection.items,
+            sources: projection.currentItems,
+            userId: uid,
+            monthId: existing.month!.id,
+            makeId: () => crypto.randomUUID(),
+          })
+        : [];
+      const latest = (await this.listMonths())[0];
+      const patches = latest && latest.year === target.year && latest.month === target.month
+        ? rollingDebtPatches(existing.items, projection.currentItems, projection.history)
+        : [];
+      if (!missing.length && !patches.length) return { ...existing, created: false };
+      if (missing.length) {
+        const rows = missing.map((item) => {
+          const { id: _id, ...rest } = item;
+          return rest;
+        });
+        const inserted = await admin.from("month_items").insert(rows).select("*");
+        throwIfError(inserted.error, "No se pudieron marcar las deudas saldadas");
       }
-      const missing = missingSettledItems({
-        existing: existing.items,
-        projected: projection.projection.items,
-        sources: projection.currentItems,
-        userId: uid,
-        monthId: existing.month!.id,
-        makeId: () => crypto.randomUUID(),
-      });
-      if (!missing.length) return { ...existing, created: false };
-      const rows = missing.map((item) => {
-        const { id: _id, ...rest } = item;
-        return rest;
-      });
-      const inserted = await admin.from("month_items").insert(rows).select("*");
-      throwIfError(inserted.error, "No se pudieron marcar las deudas saldadas");
+      for (const patch of patches) {
+        const updated = await admin
+          .from("month_items")
+          .update({
+            total_amount: patch.total_amount,
+            monthly_amount: patch.monthly_amount,
+            paid_amount: patch.paid_amount,
+            remaining_amount: patch.remaining_amount,
+            next_month_balance: patch.next_month_balance,
+            months_remaining: patch.months_remaining,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", patch.id)
+          .eq("user_id", uid);
+        throwIfError(updated.error, "No se pudo actualizar la deuda rodante");
+      }
       await refreshMonth(existing.month!.id, uid);
       return { ...(await this.getMonthDetail(target.year, target.month)), created: false };
     }

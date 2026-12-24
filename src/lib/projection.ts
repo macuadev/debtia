@@ -1,4 +1,4 @@
-import { isPaidOff, isSettledMarker, settledCongrats } from "@/lib/debt-balance";
+import { isPaidOff, isRecurringBill, isSettledMarker, nextMonthDefaultCuota, nextMonthTotalDebt, settledCongrats } from "@/lib/debt-balance";
 import type { DebtKind, Month, MonthItem } from "@/lib/types";
 
 export type LoanPlan = {
@@ -193,19 +193,7 @@ export function shiftDueDate(
 }
 
 function balanceAfterCurrentMonth(item: MonthItem): number {
-  const paid = money(item.paid_amount);
-  const monthly = money(item.monthly_amount);
-  const total = money(item.total_amount);
-  const storedNext = money(item.next_month_balance);
-  const extraPaid = Math.max(0, paid - monthly);
-
-  if (storedNext > 0) {
-    return Math.max(0, storedNext - extraPaid);
-  }
-  if (total > 0) {
-    return Math.max(0, total - paid);
-  }
-  return 0;
+  return nextMonthTotalDebt(item);
 }
 
 function monthsLeftAfterCurrent(item: MonthItem, extraPaid: number, monthly: number): number | null {
@@ -382,9 +370,12 @@ function projectInstallment(
     return settledThisMonth(item) ? settledProjection(item, targetYear, targetMonth) : null;
   }
 
-  const baseCuota = item.kind === "card"
-    ? Math.min(monthly || balanceAfter, balanceAfter || monthly)
-    : defaultLoanCuota(monthly, balanceAfter || monthly, monthsLeft, extraPaid);
+  const rolledCuota = nextMonthDefaultCuota(item);
+  const baseCuota = rolledCuota > 0
+    ? Math.min(rolledCuota, balanceAfter || rolledCuota)
+    : item.kind === "card"
+      ? Math.min(monthly || balanceAfter, balanceAfter || monthly)
+      : defaultLoanCuota(monthly, balanceAfter || monthly, monthsLeft, extraPaid);
 
   if (baseCuota <= 0 && balanceAfter <= 0) return null;
 
@@ -407,9 +398,11 @@ function projectInstallment(
     ? 0
     : Math.min(ongoingCuota || remainingAfterPlan, remainingAfterPlan);
 
-  let note = "Cuota del mes siguiente, como si el mes ya hubiera empezado.";
+  let note = paid > 0
+    ? "La cuota del mes siguiente arranca con lo pagado este mes y se puede editar."
+    : "Cuota del mes siguiente, como si el mes ya hubiera empezado.";
   if (extraPaid > 0) {
-    note = `Los pagos extra de este mes (${extraPaid.toLocaleString("es-PY")} Gs) bajan el saldo y pueden bajar la cuota.`;
+    note = `La deuda baja por lo pagado este mes. La cuota del mes siguiente arranca en ${paid.toLocaleString("es-PY")} Gs y se puede editar.`;
   }
   if (extraInstallments > 0 || (customAmount != null && customAmount > baseCuota)) {
     note = "El pago extra planificado sube lo que hay que destinar el mes siguiente y acorta o abarata las cuotas posteriores.";
@@ -628,6 +621,11 @@ export function projectNextMonth(input: {
         projected.push(settledProjection(item, target.year, target.month));
         continue;
       }
+      if (!isRecurringBill(item)) {
+        const row = projectInstallment(item, itemPlan, target.year, target.month);
+        if (row) projected.push(row);
+        continue;
+      }
       const row = projectVariable(item, itemPlan, target.year, target.month);
       if (row) projected.push(row);
       continue;
@@ -651,7 +649,7 @@ export function projectNextMonth(input: {
         row.baseMonthlyAmount = planned;
         row.cuotaAfterPlan = planned;
         row.note = "Meta de gasto configurada para esta tarjeta.";
-      } else {
+      } else if (row.monthlyAmount <= 0) {
         row.monthlyAmount = average;
         row.baseMonthlyAmount = average;
         row.cuotaAfterPlan = average;

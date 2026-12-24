@@ -80,9 +80,9 @@ describe("projectNextMonth", () => {
       plan: emptyProjectionPlan(2027, 1),
     });
     const loan = projection.items[0];
-    assert.ok(loan.monthlyAmount < 650_000);
+    assert.equal(loan.totalAmount, 6_700_000);
+    assert.equal(loan.monthlyAmount, 1_300_000);
     assert.equal(loan.extraPaidThisMonth, 650_000);
-    assert.ok(loan.totalAmount < 7_350_000);
   });
 
   it("sube el pago del mes siguiente al adelantar cuotas extra", () => {
@@ -410,6 +410,7 @@ describe("projectNextMonth", () => {
     });
     const card = projection.items.find((row) => row.name === "TC ITAU");
     assert.equal(card?.totalAmount, 2_000_000);
+    assert.equal(card?.monthlyAmount, 2_000_000);
     assert.equal((card?.remainingBalance ?? 0) + (card?.monthlyAmount ?? 0), 2_000_000);
   });
 
@@ -454,5 +455,40 @@ describe("projectNextMonth", () => {
       plan: emptyProjectionPlan(2027, 2),
     });
     assert.equal(february.items.length, 0);
+  });
+
+  it("arrastra la deuda restante y usa lo pagado como cuota del mes siguiente", () => {
+    const projection = projectNextMonth({
+      currentMonth: month(),
+      currentItems: [
+        item({
+          name: "TC EJEMPLO",
+          kind: "card",
+          total_amount: 4_000_000,
+          monthly_amount: 1_000_000,
+          paid_amount: 1_000_000,
+          remaining_amount: 0,
+          next_month_balance: 3_000_000,
+        }),
+        item({
+          name: "Prestamo Casa",
+          kind: "loan",
+          total_amount: 4_000_000,
+          monthly_amount: 800_000,
+          paid_amount: 1_000_000,
+          remaining_amount: 0,
+          next_month_balance: 3_200_000,
+          months_remaining: 5,
+        }),
+      ],
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 1),
+    });
+    const card = projection.items.find((row) => row.name === "TC EJEMPLO");
+    const loan = projection.items.find((row) => row.name === "Prestamo Casa");
+    assert.equal(card?.totalAmount, 3_000_000);
+    assert.equal(card?.monthlyAmount, 1_000_000);
+    assert.equal(loan?.totalAmount, 3_000_000);
+    assert.equal(loan?.monthlyAmount, 1_000_000);
   });
 });

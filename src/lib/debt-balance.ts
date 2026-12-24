@@ -24,30 +24,42 @@ export function isSettledMarker(
   );
 }
 
+/** Deuda con la que arranca el mes, antes de restar lo pagado. */
+export function monthStartingDebt(item: MonthItem): number {
+  if (isSettledMarker(item)) return 0;
+  const monthly = money(item.monthly_amount);
+  const total = money(item.total_amount);
+  if (isRecurringBill(item)) return monthly || total;
+  if (total > 0) return total;
+  return Math.max(0, monthly);
+}
+
 /** Saldo total pendiente después de los pagos de este mes. */
 export function remainingTotalDebt(item: MonthItem): number {
   if (isSettledMarker(item)) return 0;
+  const paid = money(item.paid_amount);
+  if (isRecurringBill(item)) {
+    return Math.max(0, monthStartingDebt(item) - paid);
+  }
+  return Math.max(0, monthStartingDebt(item) - paid);
+}
 
+/** Deuda total del mes siguiente: lo que había este mes menos lo pagado. */
+export function nextMonthTotalDebt(item: MonthItem): number {
+  if (isSettledMarker(item)) return 0;
+  if (isRecurringBill(item)) return monthStartingDebt(item);
+  return remainingTotalDebt(item);
+}
+
+/** Cuota por defecto del mes siguiente: lo pagado este mes, o la cuota actual si todavía no se pagó. */
+export function nextMonthDefaultCuota(item: MonthItem): number {
+  const nextTotal = nextMonthTotalDebt(item);
+  if (nextTotal <= 0 && !isRecurringBill(item)) return 0;
   const paid = money(item.paid_amount);
   const monthly = money(item.monthly_amount);
-  const total = money(item.total_amount);
-  const storedNext = money(item.next_month_balance);
-  const extraPaid = Math.max(0, paid - monthly);
-  const unpaidCuota = Math.max(0, monthly - paid);
-
-  if (isRecurringBill(item)) {
-    return Math.max(0, monthly - paid);
-  }
-
-  if (storedNext > 0) {
-    return Math.max(0, storedNext - extraPaid + unpaidCuota);
-  }
-
-  if (total > 0) {
-    return Math.max(0, total - paid);
-  }
-
-  return Math.max(0, monthly - paid);
+  const cuota = paid > 0 ? paid : monthly;
+  if (isRecurringBill(item)) return cuota || monthly;
+  return Math.min(cuota, nextTotal);
 }
 
 export function isPaidOff(item: MonthItem): boolean {

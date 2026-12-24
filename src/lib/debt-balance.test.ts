@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPaidOff, isSettledMarker, remainingTotalDebt, settledCongrats } from "./debt-balance";
+import { isPaidOff, isSettledMarker, nextMonthDefaultCuota, nextMonthTotalDebt, remainingTotalDebt, settledCongrats } from "./debt-balance";
 import type { MonthItem } from "./types";
 
 function item(partial: Partial<MonthItem> & Pick<MonthItem, "name" | "kind">): MonthItem {
@@ -76,5 +76,19 @@ describe("remainingTotalDebt", () => {
     assert.equal(isSettledMarker(settled), true);
     assert.equal(remainingTotalDebt(settled), 0);
     assert.match(settledCongrats(settled), /préstamo de Prestamo Itaú/);
+  });
+
+  it("pasa al mes siguiente la deuda menos lo pagado y la misma cuota", () => {
+    const card = item({
+      name: "TC EJEMPLO",
+      kind: "card",
+      total_amount: 4_000_000,
+      monthly_amount: 1_000_000,
+      paid_amount: 1_000_000,
+      remaining_amount: 0,
+    });
+    assert.equal(remainingTotalDebt(card), 3_000_000);
+    assert.equal(nextMonthTotalDebt(card), 3_000_000);
+    assert.equal(nextMonthDefaultCuota(card), 1_000_000);
   });
 });

@@ -23,7 +23,7 @@ import {
 } from "@/lib/projection";
 import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
 import { isSettledMarker, remainingTotalDebt } from "@/lib/debt-balance";
-import { missingSettledItems, monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
+import { missingSettledItems, monthItemFromProjection, rollingDebtPatches, sourceForProjection } from "@/lib/month-rollover";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -257,19 +257,32 @@ export const localStore = {
     const existingItems = existing ? db.month_items.filter((item) => item.month_id === existing.id) : [];
     if (existingItems.length > 0) {
       const projection = await this.getProjection({ year, month }, { preview: options?.preview });
-      if (!options?.preview && !projection.projection.currentMonthPaid) {
-        return { month: existing, items: existingItems, created: false };
-      }
-      const missing = missingSettledItems({
-        existing: existingItems,
-        projected: projection.projection.items,
-        sources: projection.currentItems,
-        userId: LOCAL_USER_ID,
-        monthId: existing!.id,
-        makeId: uid,
-      });
-      if (!missing.length) return { month: existing, items: existingItems, created: false };
+      const missing = projection.projection.currentMonthPaid || options?.preview
+        ? missingSettledItems({
+            existing: existingItems,
+            projected: projection.projection.items,
+            sources: projection.currentItems,
+            userId: LOCAL_USER_ID,
+            monthId: existing!.id,
+            makeId: uid,
+          })
+        : [];
+      const latest = [...db.months].sort((a, b) => b.year - a.year || b.month - a.month)[0];
+      const patches = latest && latest.year === target.year && latest.month === target.month
+        ? rollingDebtPatches(existingItems, projection.currentItems, projection.history)
+        : [];
+      if (!missing.length && !patches.length) return { month: existing, items: existingItems, created: false };
       db.month_items.push(...missing);
+      for (const patch of patches) {
+        const item = db.month_items.find((row) => row.id === patch.id);
+        if (!item) continue;
+        item.total_amount = patch.total_amount;
+        item.monthly_amount = patch.monthly_amount;
+        item.paid_amount = patch.paid_amount;
+        item.remaining_amount = patch.remaining_amount;
+        item.next_month_balance = patch.next_month_balance;
+        item.months_remaining = patch.months_remaining;
+      }
       refreshMonth(db, existing!.id);
       await saveDb(db);
       return {

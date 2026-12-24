@@ -1,9 +1,105 @@
-import { settledMarkerFields } from "@/lib/debt-balance";
+import { isPaidOff, isRecurringBill, isSettledMarker, nextMonthDefaultCuota, nextMonthTotalDebt, remainingTotalDebt, settledMarkerFields } from "@/lib/debt-balance";
 import type { MonthItem } from "@/lib/types";
-import { debtKey, type ProjectedItem } from "@/lib/projection";
+import { debtKey, type HistorySpend, type ProjectedItem } from "@/lib/projection";
 
 export function sourceForProjection(items: MonthItem[], projected: ProjectedItem): MonthItem | undefined {
   return items.find((item) => item.id === projected.sourceId || debtKey(item) === projected.debtKey);
+}
+
+type RollingPatch = Pick<
+  MonthItem,
+  "id" | "total_amount" | "monthly_amount" | "paid_amount" | "remaining_amount" | "next_month_balance" | "months_remaining"
+>;
+
+function money(value: unknown): number {
+  return Math.round(Number(value) || 0);
+}
+
+function recentCardAverage(source: MonthItem, history: HistorySpend[]): number | null {
+  const key = debtKey(source);
+  const name = source.name.trim().toLowerCase();
+  const amounts = history
+    .filter((row) => row.debtKey === key || row.name.trim().toLowerCase() === name)
+    .sort((a, b) => a.year - b.year || a.month - b.month)
+    .slice(-3)
+    .map((row) => money(row.monthlyAmount) || money(row.paidAmount))
+    .filter((amount) => amount > 0);
+  if (!amounts.length) return null;
+  return Math.round(amounts.reduce((sum, amount) => sum + amount, 0) / amounts.length);
+}
+
+function legacyAutoCuota(source: MonthItem, history: HistorySpend[]): number[] {
+  const monthly = money(source.monthly_amount);
+  const paid = money(source.paid_amount);
+  const remaining = remainingTotalDebt(source);
+  const extraPaid = Math.max(0, paid - monthly);
+  const values = [monthly, remaining, Math.min(monthly || remaining, remaining || monthly)];
+  if (source.kind === "card" && source.months_remaining == null) {
+    const average = recentCardAverage(source, history);
+    if (average) values.push(average, Math.min(average, remaining || average));
+  }
+  if (extraPaid > 0 && source.months_remaining != null) {
+    let left = Number(source.months_remaining);
+    if (Number.isFinite(left)) {
+      if (paid >= monthly && monthly > 0) left -= 1;
+      left -= Math.floor(extraPaid / Math.max(monthly, 1));
+      left = Math.max(0, left);
+      if (left > 0 && remaining > 0) values.push(Math.min(monthly || remaining, Math.round(remaining / left), remaining));
+    }
+  }
+  return values;
+}
+
+function keepsEditedCuota(item: MonthItem, source: MonthItem, defaultCuota: number, history: HistorySpend[]): boolean {
+  const current = money(item.monthly_amount);
+  if (current === defaultCuota) return false;
+  if (legacyAutoCuota(source, history).includes(current)) return false;
+  return true;
+}
+
+export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[], history: HistorySpend[] = []): RollingPatch[] {
+  const patches: RollingPatch[] = [];
+  for (const item of existing) {
+    if (isSettledMarker(item) || money(item.paid_amount) > 0) continue;
+    const source = previous.find((row) => (item.debt_id && row.debt_id === item.debt_id) || row.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+    if (!source || isSettledMarker(source) || isRecurringBill(source)) continue;
+    const total = nextMonthTotalDebt(source);
+    if (total <= 0) {
+      if (!isPaidOff(source) && money(source.paid_amount) < money(source.total_amount) && money(source.total_amount) > 0) continue;
+      const marker = settledMarkerFields();
+      if (
+        money(item.total_amount) === 0 &&
+        money(item.monthly_amount) === 0 &&
+        money(item.remaining_amount) === 0 &&
+        Number(item.months_remaining) === 0
+      ) {
+        continue;
+      }
+      patches.push({ id: item.id, ...marker });
+      continue;
+    }
+    const defaultCuota = nextMonthDefaultCuota(source);
+    const monthly = keepsEditedCuota(item, source, defaultCuota, history) ? money(item.monthly_amount) : defaultCuota;
+    const capped = Math.min(Math.max(0, monthly), total);
+    if (
+      money(item.total_amount) === total &&
+      money(item.monthly_amount) === capped &&
+      money(item.remaining_amount) === capped &&
+      money(item.next_month_balance) === Math.max(0, total - capped)
+    ) {
+      continue;
+    }
+    patches.push({
+      id: item.id,
+      total_amount: total,
+      monthly_amount: capped,
+      paid_amount: money(item.paid_amount),
+      remaining_amount: capped,
+      next_month_balance: Math.max(0, total - capped),
+      months_remaining: item.months_remaining,
+    });
+  }
+  return patches;
 }
 
 export function missingSettledItems(input: {
