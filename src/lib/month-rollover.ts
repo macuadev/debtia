@@ -62,7 +62,22 @@ export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[],
   for (const item of existing) {
     if (isSettledMarker(item) || money(item.paid_amount) > 0) continue;
     const source = previous.find((row) => (item.debt_id && row.debt_id === item.debt_id) || row.name.trim().toLowerCase() === item.name.trim().toLowerCase());
-    if (!source || isSettledMarker(source) || isRecurringBill(source)) continue;
+    if (!source || isSettledMarker(source)) continue;
+    if (isRecurringBill(source)) {
+      const amount = money(source.monthly_amount) || money(source.total_amount);
+      if (amount <= 0 || money(item.monthly_amount) === amount) continue;
+      if (money(item.monthly_amount) !== money(source.monthly_amount) && money(item.monthly_amount) !== money(source.paid_amount)) continue;
+      patches.push({
+        id: item.id,
+        total_amount: amount,
+        monthly_amount: amount,
+        paid_amount: 0,
+        remaining_amount: amount,
+        next_month_balance: amount,
+        months_remaining: null,
+      });
+      continue;
+    }
     const total = nextMonthTotalDebt(source);
     if (total <= 0) {
       if (!isPaidOff(source) && money(source.paid_amount) < money(source.total_amount) && money(source.total_amount) > 0) continue;
@@ -100,6 +115,50 @@ export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[],
     });
   }
   return patches;
+}
+
+function itemKey(item: Pick<MonthItem, "debt_id" | "name">): string {
+  return item.debt_id ? `id:${item.debt_id}` : `name:${item.name.trim().toLowerCase()}`;
+}
+
+function sameDebt(item: MonthItem, projected: ProjectedItem, source?: MonthItem): boolean {
+  if (source?.debt_id && item.debt_id && source.debt_id === item.debt_id) return true;
+  if (projected.debtKey && item.debt_id && projected.debtKey === `id:${item.debt_id}`) return true;
+  return item.name.trim().toLowerCase() === projected.name.trim().toLowerCase();
+}
+
+export function missingCarriedItems(input: {
+  existing: MonthItem[];
+  projected: ProjectedItem[];
+  sources: MonthItem[];
+  skips: Array<{ debt_key: string; name: string }>;
+  userId: string;
+  monthId: string;
+  makeId: () => string;
+}): MonthItem[] {
+  const skipped = new Set(
+    input.skips.flatMap((skip) => [skip.debt_key, `name:${skip.name.trim().toLowerCase()}`]),
+  );
+  const missing: MonthItem[] = [];
+  for (const projected of input.projected) {
+    const settled = projected.monthsRemaining === 0 && projected.monthlyAmount <= 0 && projected.totalAmount <= 0;
+    if (settled) continue;
+    const source = sourceForProjection(input.sources, projected);
+    const key = source ? itemKey(source) : projected.debtKey;
+    const nameKey = `name:${projected.name.trim().toLowerCase()}`;
+    if (skipped.has(key) || skipped.has(projected.debtKey) || skipped.has(nameKey)) continue;
+    if (input.existing.some((item) => sameDebt(item, projected, source))) continue;
+    missing.push(
+      monthItemFromProjection({
+        id: input.makeId(),
+        userId: input.userId,
+        monthId: input.monthId,
+        projected,
+        source,
+      }),
+    );
+  }
+  return missing;
 }
 
 export function missingSettledItems(input: {

@@ -23,7 +23,7 @@ import {
 } from "@/lib/projection";
 import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
 import { isSettledMarker, remainingTotalDebt } from "@/lib/debt-balance";
-import { missingSettledItems, monthItemFromProjection, rollingDebtPatches, sourceForProjection } from "@/lib/month-rollover";
+import { missingCarriedItems, missingSettledItems, monthItemFromProjection, rollingDebtPatches, sourceForProjection } from "@/lib/month-rollover";
 import { uid } from "@/lib/id";
 
 /** En Vercel el FS de la función es read-only; usar /tmp (efímero). */
@@ -54,6 +54,7 @@ function emptyDb(): AppDatabase {
     months: [],
     month_items: [],
     month_earnings: [],
+    month_debt_skips: [],
     payments: [],
     push_subscriptions: [],
     projection_plans: [],
@@ -68,6 +69,7 @@ async function ensureDb(): Promise<AppDatabase> {
     const db = JSON.parse(raw) as AppDatabase;
     if (!Array.isArray(db.projection_plans)) db.projection_plans = [];
     if (!Array.isArray(db.month_earnings)) db.month_earnings = [];
+    if (!Array.isArray(db.month_debt_skips)) db.month_debt_skips = [];
     return db;
   } catch {
     const db = emptyDb();
@@ -260,22 +262,40 @@ export const localStore = {
     const target = nextYearMonth(year, month);
     const existing = db.months.find((row) => row.year === target.year && row.month === target.month) ?? null;
     const existingItems = existing ? db.month_items.filter((item) => item.month_id === existing.id) : [];
+    const sourceMonth = db.months.find((row) => row.year === year && row.month === month) ?? null;
+    const sourceItems = sourceMonth ? db.month_items.filter((item) => item.month_id === sourceMonth.id) : [];
+    if (!sourceItems.length) {
+      return { month: existing, items: existingItems, created: false };
+    }
+
+    const projection = await this.getProjection({ year, month }, { preview: true });
+    const skips = existing
+      ? db.month_debt_skips.filter((skip) => skip.month_id === existing.id)
+      : [];
+
     if (existingItems.length > 0) {
-      const projection = await this.getProjection({ year, month }, { preview: options?.preview });
-      const missing = projection.projection.currentMonthPaid || options?.preview
-        ? missingSettledItems({
-            existing: existingItems,
-            projected: projection.projection.items,
-            sources: projection.currentItems,
-            userId: LOCAL_USER_ID,
-            monthId: existing!.id,
-            makeId: uid,
-          })
-        : [];
-      const latest = [...db.months].sort((a, b) => b.year - a.year || b.month - a.month)[0];
-      const patches = latest && latest.year === target.year && latest.month === target.month
-        ? rollingDebtPatches(existingItems, projection.currentItems, projection.history)
-        : [];
+      const missing = [
+        ...missingCarriedItems({
+          existing: existingItems,
+          projected: projection.projection.items,
+          sources: projection.currentItems,
+          skips,
+          userId: LOCAL_USER_ID,
+          monthId: existing!.id,
+          makeId: uid,
+        }),
+        ...(projection.projection.currentMonthPaid || options?.preview
+          ? missingSettledItems({
+              existing: existingItems,
+              projected: projection.projection.items,
+              sources: projection.currentItems,
+              userId: LOCAL_USER_ID,
+              monthId: existing!.id,
+              makeId: uid,
+            })
+          : []),
+      ];
+      const patches = rollingDebtPatches(existingItems, projection.currentItems, projection.history);
       if (!missing.length && !patches.length) return { month: existing, items: existingItems, created: false };
       db.month_items.push(...missing);
       for (const patch of patches) {
@@ -297,27 +317,29 @@ export const localStore = {
       };
     }
 
-    const projection = await this.getProjection({ year, month }, { preview: options?.preview });
-    if (!options?.preview && !projection.projection.currentMonthPaid) {
-      return { month: existing, items: existingItems, created: false };
-    }
     if (!projection.projection.items.length) {
       return { month: existing, items: existingItems, created: false };
     }
 
     const next = getOrCreateMonth(db, target.year, target.month);
-    for (const projected of projection.projection.items) {
-      const source = sourceForProjection(projection.currentItems, projected);
-      db.month_items.push(
-        monthItemFromProjection({
-          id: uid(),
-          userId: LOCAL_USER_ID,
-          monthId: next.id,
-          projected,
-          source,
-        }),
-      );
-    }
+    const carried = missingCarriedItems({
+      existing: [],
+      projected: projection.projection.items,
+      sources: projection.currentItems,
+      skips: db.month_debt_skips.filter((skip) => skip.month_id === next.id),
+      userId: LOCAL_USER_ID,
+      monthId: next.id,
+      makeId: uid,
+    });
+    const settled = missingSettledItems({
+      existing: carried,
+      projected: projection.projection.items,
+      sources: projection.currentItems,
+      userId: LOCAL_USER_ID,
+      monthId: next.id,
+      makeId: uid,
+    });
+    db.month_items.push(...carried, ...settled);
     refreshMonth(db, next.id);
     await saveDb(db);
     return {
@@ -325,6 +347,51 @@ export const localStore = {
       items: db.month_items.filter((item) => item.month_id === next.id),
       created: true,
     };
+  },
+
+  async ensureMonthVisible(year: number, month: number) {
+    const db = await ensureDb();
+    const targetIndex = year * 12 + month;
+    const viewed = db.months.find((row) => row.year === year && row.month === month) ?? null;
+    const viewedHasItems = Boolean(viewed && db.month_items.some((item) => item.month_id === viewed.id));
+    const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+    const previousMonth = db.months.find((row) => row.year === previous.year && row.month === previous.month) ?? null;
+    const previousHasItems = Boolean(previousMonth && db.month_items.some((item) => item.month_id === previousMonth.id));
+    const paidMonths = db.months
+      .filter((row) => row.year * 12 + row.month < targetIndex)
+      .filter((row) => db.month_items.some((item) => item.month_id === row.id && Number(item.paid_amount) > 0))
+      .sort((a, b) => a.year - b.year || a.month - b.month);
+    const latestPaid = paidMonths.at(-1);
+
+    let start = previousHasItems ? previous : null;
+    const viewedHasPayments = Boolean(
+      viewed && db.month_items.some((item) => item.month_id === viewed.id && Number(item.paid_amount) > 0),
+    );
+    if (latestPaid && !viewedHasPayments) {
+      start = { year: latestPaid.year, month: latestPaid.month };
+    } else if (!start && !viewedHasItems) {
+      const earlier = db.months
+        .filter((row) => row.year * 12 + row.month < targetIndex)
+        .filter((row) => db.month_items.some((item) => item.month_id === row.id))
+        .sort((a, b) => a.year - b.year || a.month - b.month)
+        .at(-1);
+      if (earlier) {
+        const gapFilled = db.months.some((row) => {
+          const index = row.year * 12 + row.month;
+          return index > earlier.year * 12 + earlier.month && index < targetIndex && db.month_items.some((item) => item.month_id === row.id);
+        });
+        if (!gapFilled) start = { year: earlier.year, month: earlier.month };
+      }
+    }
+    if (!start) return;
+
+    let cursor = { year: start.year, month: start.month };
+    for (let step = 0; step < 36; step++) {
+      const next = nextYearMonth(cursor.year, cursor.month);
+      await this.ensureNextMonth(cursor.year, cursor.month, { preview: true });
+      if (next.year === year && next.month === month) return;
+      cursor = next;
+    }
   },
 
   async rollForwardIfPaid(monthId: string) {
@@ -566,6 +633,7 @@ export const localStore = {
     const months = db.months.length;
     db.payments = [];
     db.month_earnings = [];
+    db.month_debt_skips = [];
     db.month_items = [];
     db.months = [];
     db.debts = [];
@@ -579,6 +647,15 @@ export const localStore = {
     if (!item) throw new Error("Item no encontrado");
     db.payments = db.payments.filter((payment) => payment.month_item_id !== monthItemId);
     db.month_items = db.month_items.filter((entry) => entry.id !== monthItemId);
+    db.month_debt_skips = db.month_debt_skips.filter(
+      (skip) => !(skip.month_id === item.month_id && skip.debt_key === debtKey(item)),
+    );
+    db.month_debt_skips.push({
+      user_id: LOCAL_USER_ID,
+      month_id: item.month_id,
+      debt_key: debtKey(item),
+      name: item.name,
+    });
     refreshMonth(db, item.month_id);
     await saveDb(db);
     return { ok: true, id: monthItemId };
@@ -710,6 +787,7 @@ export const localStore = {
       months: incoming.months.map((m) => ({ ...m, user_id: LOCAL_USER_ID })),
       month_items: incoming.month_items.map((i) => ({ ...i, user_id: LOCAL_USER_ID })),
       month_earnings: [],
+      month_debt_skips: [],
       payments: incoming.payments.map((p) => ({ ...p, user_id: LOCAL_USER_ID })),
     };
     if (incoming.notification_prefs?.[0] && !current.notification_prefs[0]) {

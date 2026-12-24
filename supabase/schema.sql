@@ -135,6 +135,17 @@ create table if not exists public.month_earnings (
 create index if not exists month_earnings_month_id_idx on public.month_earnings (month_id);
 create index if not exists month_earnings_user_id_idx on public.month_earnings (user_id);
 
+create table if not exists public.month_debt_skips (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  month_id uuid not null references public.months (id) on delete cascade,
+  debt_key text not null,
+  name text not null,
+  created_at timestamptz not null default now(),
+  primary key (month_id, debt_key)
+);
+
+create index if not exists month_debt_skips_user_id_idx on public.month_debt_skips (user_id);
+
 -- Data API: grants explícitos (proyectos nuevos no los dan por defecto)
 grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
 grant select on all tables in schema public to anon;
@@ -152,6 +163,7 @@ alter table public.debts enable row level security;
 alter table public.months enable row level security;
 alter table public.month_items enable row level security;
 alter table public.month_earnings enable row level security;
+alter table public.month_debt_skips enable row level security;
 alter table public.payments enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.projection_plans enable row level security;
@@ -179,6 +191,13 @@ create policy "month_items_own" on public.month_items
 
 drop policy if exists "month_earnings_own" on public.month_earnings;
 create policy "month_earnings_own" on public.month_earnings
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "month_debt_skips_own" on public.month_debt_skips;
+create policy "month_debt_skips_own" on public.month_debt_skips
   for all
   to authenticated
   using ((select auth.uid()) = user_id)

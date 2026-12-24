@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { rollingDebtPatches } from "./month-rollover";
+import { missingCarriedItems, rollingDebtPatches } from "./month-rollover";
+import { projectNextMonth, emptyProjectionPlan } from "./projection";
+import type { Month } from "./types";
 import type { MonthItem } from "./types";
 
 function item(partial: Partial<MonthItem> & Pick<MonthItem, "id" | "name" | "kind">): MonthItem {
@@ -145,5 +147,110 @@ describe("rollingDebtPatches", () => {
     assert.equal(patch.monthly_amount, 700_000);
     assert.equal(patch.remaining_amount, 700_000);
     assert.equal(patch.next_month_balance, 2_300_000);
+  });
+
+  it("completa enero con la suscripción y el préstamo que diciembre ya tenía", () => {
+    const december: Month = {
+      id: "dec",
+      user_id: "u",
+      year: 2026,
+      month: 12,
+      salary: 5_000_000,
+      spent: 0,
+      still_to_pay: 0,
+      net_total: 0,
+      notes: null,
+    };
+    const previous = [
+      item({
+        id: "spot",
+        name: "Spotify",
+        kind: "subscription",
+        monthly_amount: 14_000,
+        paid_amount: 14_000,
+        remaining_amount: 0,
+        total_amount: 14_000,
+      }),
+      item({
+        id: "tv",
+        name: "TV MAMA",
+        kind: "loan",
+        total_amount: 318_000,
+        monthly_amount: 106_000,
+        paid_amount: 106_000,
+        remaining_amount: 0,
+      }),
+    ];
+    const projection = projectNextMonth({
+      currentMonth: december,
+      currentItems: previous,
+      nextMonth: null,
+      plan: emptyProjectionPlan(2027, 1),
+      preview: true,
+    });
+    const january = [
+      item({
+        id: "jan-card",
+        name: "TC FAMILIAR",
+        kind: "card",
+        monthly_amount: 200_000,
+        total_amount: 200_000,
+      }),
+    ];
+    const missing = missingCarriedItems({
+      existing: january,
+      projected: projection.items,
+      sources: previous,
+      skips: [],
+      userId: "u",
+      monthId: "jan",
+      makeId: () => "new",
+    });
+    const spotify = missing.find((row) => row.name === "Spotify");
+    const loan = missing.find((row) => row.name === "TV MAMA");
+    assert.equal(spotify?.monthly_amount, 14_000);
+    assert.equal(loan?.total_amount, 212_000);
+    assert.equal(loan?.monthly_amount, 106_000);
+  });
+
+  it("no vuelve a crear una deuda que el usuario quitó de ese mes", () => {
+    const previous = [
+      item({
+        id: "spot",
+        name: "Spotify",
+        kind: "subscription",
+        monthly_amount: 14_000,
+        paid_amount: 14_000,
+        total_amount: 14_000,
+      }),
+    ];
+    const missing = missingCarriedItems({
+      existing: [],
+      projected: [
+        {
+          sourceId: "spot",
+          debtKey: "Spotify",
+          name: "Spotify",
+          kind: "subscription",
+          isSubscription: true,
+          monthlyAmount: 14_000,
+          baseMonthlyAmount: 14_000,
+          totalAmount: 14_000,
+          remainingBalance: 14_000,
+          monthsRemaining: null,
+          dueDate: null,
+          extraPaidThisMonth: 0,
+          extraInstallments: 0,
+          cuotaAfterPlan: 14_000,
+          note: "",
+        },
+      ],
+      sources: previous,
+      skips: [{ debt_key: "Spotify", name: "Spotify" }],
+      userId: "u",
+      monthId: "jan",
+      makeId: () => "new",
+    });
+    assert.equal(missing.length, 0);
   });
 });

@@ -41,6 +41,13 @@ export type Month = {
   notes: string | null;
 };
 
+export type MonthDebtSkip = {
+  user_id: string;
+  month_id: string;
+  debt_key: string;
+  name: string;
+};
+
 export type MonthEarning = {
   id: string;
   user_id: string;
@@ -111,6 +118,7 @@ export type AppDatabase = {
   months: Month[];
   month_items: MonthItem[];
   month_earnings: MonthEarning[];
+  month_debt_skips: MonthDebtSkip[];
   payments: Payment[];
   push_subscriptions: PushSubscriptionRecord[];
   projection_plans: ProjectionPlanRecord[];

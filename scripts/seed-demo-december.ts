@@ -224,6 +224,7 @@ async function main() {
     ],
     month_items: [...historyItems, ...items],
     month_earnings: [],
+    month_debt_skips: [],
     payments,
     push_subscriptions: [],
     projection_plans: [],
