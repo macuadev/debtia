@@ -5,7 +5,6 @@ import { BankIcon } from "@/lib/bank-icons";
 import { getStore } from "@/lib/store";
 import { isSettledMarker, remainingTotalDebt, settledCongrats } from "@/lib/debt-balance";
 import { formatGs } from "@/lib/money";
-import { previousYearMonth } from "@/lib/month-selection";
 
 export default async function HistorialPage({
   searchParams,
@@ -24,16 +23,14 @@ export default async function HistorialPage({
   if (hasParams) {
     y = Number(sp.y);
     m = Number(sp.m);
-    const previous = previousYearMonth(y, m);
-    await store.ensureNextMonth(previous.year, previous.month);
+    await store.ensureMonthVisible(y, m);
     [months, detail] = await Promise.all([store.listMonths(), store.getMonthDetail(y, m)]);
   } else {
     months = await store.listMonths();
     y = months[0]?.year;
     m = months[0]?.month;
     if (y && m) {
-      const previous = previousYearMonth(y, m);
-      await store.ensureNextMonth(previous.year, previous.month);
+      await store.ensureMonthVisible(y, m);
     }
     detail = y && m ? await store.getMonthDetail(y, m) : { month: null, items: [], earnings: [] };
   }

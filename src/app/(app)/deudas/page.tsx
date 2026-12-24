@@ -7,8 +7,8 @@ import { EarningsPanel } from "@/components/EarningsPanel";
 import { SalaryForm } from "@/components/SalaryForm";
 import { getStore } from "@/lib/store";
 import { formatGs, monthLabel } from "@/lib/money";
+import { monthCommitmentTotal, monthPaidTotal } from "@/lib/month-totals";
 import { nextYearMonth } from "@/lib/projection";
-import { previousYearMonth } from "@/lib/month-selection";
 import { debtsMonth, readSelectedMonth } from "@/lib/selected-month";
 
 export default async function DeudasPage({
@@ -20,8 +20,7 @@ export default async function DeudasPage({
   const year = selected.year;
   const month = selected.month;
   const store = getStore();
-  const previous = previousYearMonth(year, month);
-  await store.ensureNextMonth(previous.year, previous.month);
+  await store.ensureMonthVisible(year, month);
 
   const { month: m, items, earnings } = await store.getMonthDetail(year, month);
   const next = nextYearMonth(year, month);
@@ -43,6 +42,20 @@ export default async function DeudasPage({
           Salario, deudas y suscripciones de {monthLabel(year, month)}. Pendiente:{" "}
           <span className="text-[var(--warn)]">{formatGs(m?.still_to_pay ?? 0)}</span>
         </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-[var(--panel)] p-3 ring-1 ring-white/10">
+            <p className="text-xs text-[var(--muted)]">Suscripciones y cuotas</p>
+            <p className="text-lg">{formatGs(monthCommitmentTotal(sorted))}</p>
+          </div>
+          <div className="rounded-xl bg-[var(--panel)] p-3 ring-1 ring-white/10">
+            <p className="text-xs text-[var(--muted)]">Pagado</p>
+            <p className="text-lg text-[var(--ok)]">{formatGs(monthPaidTotal(sorted))}</p>
+          </div>
+          <div className="rounded-xl bg-[var(--panel)] p-3 ring-1 ring-white/10">
+            <p className="text-xs text-[var(--muted)]">A pagar</p>
+            <p className="text-lg">{formatGs(m?.still_to_pay ?? 0)}</p>
+          </div>
+        </div>
       </section>
 
       <SalaryForm key={`${year}-${month}`} year={year} month={month} salary={m?.salary ?? 0} />

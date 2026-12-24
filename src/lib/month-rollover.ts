@@ -51,18 +51,51 @@ function legacyAutoCuota(source: MonthItem, history: HistorySpend[]): number[] {
 }
 
 function keepsEditedCuota(item: MonthItem, source: MonthItem, defaultCuota: number, history: HistorySpend[]): boolean {
+  if (isSettledMarker(item)) return false;
   const current = money(item.monthly_amount);
   if (current === defaultCuota) return false;
   if (legacyAutoCuota(source, history).includes(current)) return false;
   return true;
 }
 
-export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[], history: HistorySpend[] = []): RollingPatch[] {
+function carriedMonthsRemaining(source: MonthItem): number | null {
+  if (source.months_remaining == null) return null;
+  const remaining = Number(source.months_remaining);
+  if (!Number.isFinite(remaining)) return null;
+  const monthly = money(source.monthly_amount);
+  const paid = money(source.paid_amount);
+  let left = remaining;
+  if (money(source.remaining_amount) <= 0 || (monthly > 0 && paid >= monthly)) left -= 1;
+  if (paid > monthly && monthly > 0) left -= Math.floor((paid - monthly) / monthly);
+  return Math.max(0, left);
+}
+
+export function rollingDebtPatches(
+  existing: MonthItem[],
+  previous: MonthItem[],
+  history: HistorySpend[] = [],
+  options?: { refreshAutoCuota?: boolean },
+): RollingPatch[] {
   const patches: RollingPatch[] = [];
   for (const item of existing) {
-    if (isSettledMarker(item) || money(item.paid_amount) > 0) continue;
+    if (money(item.paid_amount) > 0) continue;
     const source = previous.find((row) => (item.debt_id && row.debt_id === item.debt_id) || row.name.trim().toLowerCase() === item.name.trim().toLowerCase());
-    if (!source || isSettledMarker(source) || isRecurringBill(source)) continue;
+    if (!source || isSettledMarker(source)) continue;
+    if (isRecurringBill(source)) {
+      const amount = money(source.monthly_amount) || money(source.total_amount);
+      if (amount <= 0 || money(item.monthly_amount) === amount) continue;
+      if (money(item.monthly_amount) !== money(source.monthly_amount) && money(item.monthly_amount) !== money(source.paid_amount)) continue;
+      patches.push({
+        id: item.id,
+        total_amount: amount,
+        monthly_amount: amount,
+        paid_amount: 0,
+        remaining_amount: amount,
+        next_month_balance: amount,
+        months_remaining: null,
+      });
+      continue;
+    }
     const total = nextMonthTotalDebt(source);
     if (total <= 0) {
       if (!isPaidOff(source) && money(source.paid_amount) < money(source.total_amount) && money(source.total_amount) > 0) continue;
@@ -79,13 +112,15 @@ export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[],
       continue;
     }
     const defaultCuota = nextMonthDefaultCuota(source);
-    const monthly = keepsEditedCuota(item, source, defaultCuota, history) ? money(item.monthly_amount) : defaultCuota;
+    const monthly = !options?.refreshAutoCuota && keepsEditedCuota(item, source, defaultCuota, history) ? money(item.monthly_amount) : defaultCuota;
     const capped = Math.min(Math.max(0, monthly), total);
+    const monthsRemaining = carriedMonthsRemaining(source);
     if (
       money(item.total_amount) === total &&
       money(item.monthly_amount) === capped &&
       money(item.remaining_amount) === capped &&
-      money(item.next_month_balance) === Math.max(0, total - capped)
+      money(item.next_month_balance) === Math.max(0, total - capped) &&
+      (item.months_remaining ?? null) === monthsRemaining
     ) {
       continue;
     }
@@ -96,10 +131,54 @@ export function rollingDebtPatches(existing: MonthItem[], previous: MonthItem[],
       paid_amount: money(item.paid_amount),
       remaining_amount: capped,
       next_month_balance: Math.max(0, total - capped),
-      months_remaining: item.months_remaining,
+      months_remaining: monthsRemaining,
     });
   }
   return patches;
+}
+
+function itemKey(item: Pick<MonthItem, "debt_id" | "name">): string {
+  return item.debt_id ? `id:${item.debt_id}` : `name:${item.name.trim().toLowerCase()}`;
+}
+
+function sameDebt(item: MonthItem, projected: ProjectedItem, source?: MonthItem): boolean {
+  if (source?.debt_id && item.debt_id && source.debt_id === item.debt_id) return true;
+  if (projected.debtKey && item.debt_id && projected.debtKey === `id:${item.debt_id}`) return true;
+  return item.name.trim().toLowerCase() === projected.name.trim().toLowerCase();
+}
+
+export function missingCarriedItems(input: {
+  existing: MonthItem[];
+  projected: ProjectedItem[];
+  sources: MonthItem[];
+  skips: Array<{ debt_key: string; name: string }>;
+  userId: string;
+  monthId: string;
+  makeId: () => string;
+}): MonthItem[] {
+  const skipped = new Set(
+    input.skips.flatMap((skip) => [skip.debt_key, `name:${skip.name.trim().toLowerCase()}`]),
+  );
+  const missing: MonthItem[] = [];
+  for (const projected of input.projected) {
+    const settled = projected.monthsRemaining === 0 && projected.monthlyAmount <= 0 && projected.totalAmount <= 0;
+    if (settled) continue;
+    const source = sourceForProjection(input.sources, projected);
+    const key = source ? itemKey(source) : projected.debtKey;
+    const nameKey = `name:${projected.name.trim().toLowerCase()}`;
+    if (skipped.has(key) || skipped.has(projected.debtKey) || skipped.has(nameKey)) continue;
+    if (input.existing.some((item) => sameDebt(item, projected, source))) continue;
+    missing.push(
+      monthItemFromProjection({
+        id: input.makeId(),
+        userId: input.userId,
+        monthId: input.monthId,
+        projected,
+        source,
+      }),
+    );
+  }
+  return missing;
 }
 
 export function missingSettledItems(input: {

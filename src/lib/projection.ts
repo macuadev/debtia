@@ -579,6 +579,7 @@ export function projectNextMonth(input: {
   horizon?: number;
   now?: Date;
   preview?: boolean;
+  assumePaid?: boolean;
 }): MonthProjection {
   const now = input.now ?? new Date();
   const current = input.currentMonth
@@ -586,7 +587,8 @@ export function projectNextMonth(input: {
     : currentYearMonth(now);
   const target = nextYearMonth(current.year, current.month);
   const sourceItems = input.currentItems;
-  const items = input.preview
+  const assumePaid = input.assumePaid ?? Boolean(input.preview);
+  const items = assumePaid
     ? sourceItems.map((item) => {
         const monthly = money(item.monthly_amount);
         const paid = Math.max(money(item.paid_amount), monthly);
