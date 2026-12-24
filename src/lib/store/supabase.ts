@@ -20,7 +20,8 @@ import {
   type ProjectionPlan,
 } from "@/lib/projection";
 import { cardSpendAmount, type CardGoalPoint, type CardSpendPoint } from "@/lib/card-comparison";
-import { monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
+import { isSettledMarker, remainingTotalDebt } from "@/lib/debt-balance";
+import { missingSettledItems, monthItemFromProjection, sourceForProjection } from "@/lib/month-rollover";
 import { getSessionUser } from "@/lib/auth/session";
 
 async function userId(): Promise<string> {
@@ -76,7 +77,7 @@ export const supabaseStore = {
     const list = (itemsRes.data || []) as MonthItem[];
     const cardsDebt = list
       .filter((i) => i.kind === "card")
-      .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+      .reduce((s, i) => s + remainingTotalDebt(i), 0);
     const toPay = list.reduce((s, i) => s + Math.max(0, Number(i.remaining_amount)), 0);
     const paid = list.reduce((s, i) => s + Number(i.paid_amount || 0), 0);
     const upcoming = [...list]
@@ -250,7 +251,29 @@ export const supabaseStore = {
     const admin = createAdminClient();
     const target = nextYearMonth(year, month);
     const existing = await this.getMonthDetail(target.year, target.month);
-    if (existing.items.length > 0) return { ...existing, created: false };
+    if (existing.items.length > 0) {
+      const projection = await this.getProjection({ year, month }, { preview: options?.preview });
+      if (!options?.preview && !projection.projection.currentMonthPaid) {
+        return { ...existing, created: false };
+      }
+      const missing = missingSettledItems({
+        existing: existing.items,
+        projected: projection.projection.items,
+        sources: projection.currentItems,
+        userId: uid,
+        monthId: existing.month!.id,
+        makeId: () => crypto.randomUUID(),
+      });
+      if (!missing.length) return { ...existing, created: false };
+      const rows = missing.map((item) => {
+        const { id: _id, ...rest } = item;
+        return rest;
+      });
+      const inserted = await admin.from("month_items").insert(rows).select("*");
+      throwIfError(inserted.error, "No se pudieron marcar las deudas saldadas");
+      await refreshMonth(existing.month!.id, uid);
+      return { ...(await this.getMonthDetail(target.year, target.month)), created: false };
+    }
 
     const projection = await this.getProjection({ year, month }, { preview: options?.preview });
     if (!options?.preview && !projection.projection.currentMonthPaid) {
@@ -505,6 +528,7 @@ export const supabaseStore = {
         const { data: currentItems } = await admin.from("month_items").select("name").eq("month_id", current.id);
         const names = new Set((currentItems || []).map((item) => String(item.name).trim().toLowerCase()));
         const copies = items
+          .filter((item) => !isSettledMarker(item))
           .filter((item) => !(Number(item.remaining_amount) <= 0 && Number(item.paid_amount) > 0))
           .filter((item) => !names.has(item.name.trim().toLowerCase()))
           .map((item) => ({
